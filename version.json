@@ -1,8 +1,8 @@
 {
- "version": "2026.12.07.3",
- "notes": "Overlay complet, augments, choix en images, objets sur le board, mises à jour automatiques.",
+ "version": "2026.12.07.4",
+ "notes": "Les données se rafraîchissent toutes les 3 h quand l'appli reste ouverte.",
  "files": {
-  "app/index.html": "94faaf46a7598cd3b2b3a0567fe82c143e0aa6324e4befd4a9f058114621dc70",
+  "app/index.html": "58962c7dadaeb4ce78bfbe66e6c6b55fd22c01ead8b6bfd20ca38e81bec2b68b",
   "app/tftdata.json": "262e5db592ffea1b6c6ae21ba0fe4d038612148c0f919db0892b7a147d9df7cd",
   "tftlive.py": "37adb48e5d9ffefe76869b1be25055f4298216e85f0c6d877a1c3572a5bd8c67",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"

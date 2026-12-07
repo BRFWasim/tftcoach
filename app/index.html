@@ -1089,7 +1089,9 @@ function useLive(d){if(!d||!d.ok&&!d.meta)return;
     for(const [n,u] of Object.entries(TD.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(TD.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}}
   try{renderMB()}catch(e){}try{afterTD()}catch(e){}
   if(d.meta&&d.meta.comps&&d.meta.comps.length>4){load(d.meta);if(d.offline)$('#meta').insertAdjacentText('beforeend',' · hors ligne (dernières données gardées)')}}
-function startLive(){if(!IS_EXE())return;$('#meta').insertAdjacentText('beforeend',' · mise à jour MetaTFT…');window.pywebview.api.get_live().then(useLive).catch(()=>{})}
+function startLive(){if(!IS_EXE())return;$('#meta').insertAdjacentText('beforeend',' · mise à jour MetaTFT…');window.pywebview.api.get_live().then(useLive).catch(()=>{});
+  // appli laissée ouverte : nouvelles données MetaTFT toutes les 3 h
+  if(!window.__liveTimer)window.__liveTimer=setInterval(()=>{window.pywebview.api.get_live().then(d=>{useLive(d);try{afterTD()}catch(e){}}).catch(()=>{})},3*3600*1000+60000)}
 window.addEventListener('pywebviewready',startLive);
 
 // démarrage
