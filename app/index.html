@@ -1332,8 +1332,9 @@ renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6),mini=!!o.mini,g=Math.max(0,Math.min(200,+o.g||0)),lv=o.lv||(LV?Math.min(10,Math.max(4,LV.l)):[5,7,8][st]),ck=Math.min(5,COST[c.carry]||4);
   const inter=Math.min(5,Math.floor(g/10)),spend=g>=50?g-50:g-inter*10;
   const holdersHTML=Object.entries(H).filter(([u,l])=>l.length).map(([u,l])=>`<div class="hrow"><img src="${pic(u)}" alt="" data-u="${esc(u)}" onerror="this.remove()"><span>${esc(u)}</span><div>${l.map(i=>`<span class="chip i${blocked.includes(i)?' off':''}" data-i="${esc(i)}">${ii(i)||''}${esc(i)}</span>`).join('')}</div></div>`).join('');
-  OVL.innerHTML=`<div class="ovh"><select id="ovC" aria-label="Compo suivie">${COMPS.map(x=>`<option${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="x2 ovm" id="ovMini" title="${mini?'Mode complet':'Mode mini'}" aria-label="${mini?'Mode complet':'Mode mini'}">${mini?'▢':'–'}</button>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
-  <div class="seg" id="ovSt">${LVS?LVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===LV}">Niv. ${L.l}<small>${esc(L.t||'')}</small></button>`).join(''):P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s.replace(' (reroll)',''))}</small></button>`).join('')}</div>
+  OVL.innerHTML=`<div class="ovh"><select id="ovC" aria-label="Compo suivie">${COMPS.map(x=>`<option${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="x2 ovm ovtr${o.tr?' on':''}" id="ovTr" aria-pressed="${!!o.tr}" title="Mode transparent : ${o.tr?'activé':'désactivé'}" aria-label="Mode transparent">◐</button><button class="x2 ovm" id="ovMini" title="${mini?'Mode complet':'Mode mini'}" aria-label="${mini?'Mode complet':'Mode mini'}">${mini?'▢':'–'}</button>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
+  ${o.tr?`<div class="ovop"><span>Transparence</span><input type="range" id="ovOp" min="35" max="95" value="${o.op||65}" aria-label="Opacité de l'overlay"><b>${o.op||65} %</b></div>`:''}
+  <div class="seg" id="ovSt">${LVS?LVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===LV}" title="Niveau ${L.l}">${L.l}<small>${esc(L.t||'')}</small></button>`).join(''):P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s.replace(' (reroll)',''))}</small></button>`).join('')}</div>
   <div class="board ovbd">${b}</div>
   ${mini?'':`
   ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${D&&lvTimeline(D)?`<li><b>${esc(lvTimeline(D))}</b></li>`:''}${LV&&LV.early&&LV.w?`<li>Ce board gagne ${Math.round(LV.w*100)} % de ses rounds.</li>`:''}${stagePlanTips(c,LV?(LV.l<=5?0:LV.l<=7?1:2):st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
@@ -1343,9 +1344,10 @@ renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   ${ovSec(o,'vs','Placement contre…',`<div class="ovlv">${[['jump','Assassins'],['aoe','Zone'],['back','Snipers'],['0','Départ']].map(([k,t])=>`<button data-ovs="${k}">${t}</button>`).join('')}</div>`)}
   ${ovSec(o,'piv','Pivot si tu es contesté',pivotsFor(c).map(p=>`<button class="pivb" data-pv="${esc(p.x.name)}"><img src="${pic(p.x.carry)}" alt="" onerror="this.remove()"><span><b>${esc(p.x.name)}</b><small>${p.n} unités en commun · ${p.x.avg.toFixed(2)} place moy.</small></span></button>`).join('')||'<span class="tag">Aucune compo proche.</span>')}
   ${ovSec(o,'aug','Augments conseillés',`<div class="agchips">${ag.map(a=>`<span class="agc r${a[1]}" data-ag="${esc(a[0])}">${agIcon(a,'agi2')}${esc(a[0])}</span>`).join('')||'<span class="tag">—</span>'}</div>`)}
-  <div class="ovop"><span>Transparence</span><input type="range" id="ovOp" min="40" max="100" value="${o.op||100}" aria-label="Opacité de l'overlay"></div>
   <p class="note">${IS_EXE()?'Ctrl + Maj + O pour cacher ou afficher.':'Mode compact. La vraie fenêtre au-dessus du jeu est dans l\'appli PC.'}</p>`}`;
-  enhanceSel($('#ovC'));OVL.style.opacity=IS_EXE()?'':String((o.op||100)/100)};
+  enhanceSel($('#ovC'));if(!IS_EXE())OVL.style.opacity=String(ovOpacity(o))};
+function ovOpacity(o){return o.tr?(o.op||65)/100:1}
+function applyOp(o){if(IS_EXE()){try{window.pywebview.api.ov_opacity(ovOpacity(o))}catch(x){}}else OVL.style.opacity=String(ovOpacity(o))}
 OVL.addEventListener('click',e=>{const o=ovState(),t=e.target;
   const gb=t.closest('[data-g]'),lb=t.closest('[data-lv]'),vb=t.closest('[data-ovs]'),pv=t.closest('[data-pv]');
   if(gb)setOv({...o,g:Math.max(0,Math.min(200,(+o.g||0)+ +gb.dataset.g))});
@@ -1360,8 +1362,9 @@ OVL.addEventListener('click',e=>{const o=ovState(),t=e.target;
   else if(t.closest('#ovMini')){const m=!o.mini;setOv({...o,mini:m});if(IS_EXE())try{window.pywebview.api.ov_mini(m)}catch(x){}}});
 OVL.addEventListener('toggle',e=>{const d=e.target.closest&&e.target.closest('details[data-sec]');if(!d)return;const o=ovState();const s=new Set(o.open||['plan']);d.open?s.add(d.dataset.sec):s.delete(d.dataset.sec);const n={...o,open:[...s]};try{localStorage.setItem('tftOv',JSON.stringify(n))}catch(x){}ovLast=JSON.stringify(n)},true);
 OVL.addEventListener('input',e=>{if(e.target.id!=='ovOp')return;const v=+e.target.value;const o={...ovState(),op:v};try{localStorage.setItem('tftOv',JSON.stringify(o))}catch(x){}ovLast=JSON.stringify(o);
-  if(IS_EXE()){try{window.pywebview.api.ov_opacity(v/100)}catch(x){}}else OVL.style.opacity=String(v/100)});
-window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w!=='overlay')return;const o=ovState();if(o.op&&o.op<100)window.pywebview.api.ov_opacity(o.op/100);if(o.mini)window.pywebview.api.ov_mini(true)}).catch(()=>{})}catch(e){}});
+  const lb=e.target.nextElementSibling;if(lb)lb.textContent=v+' %';applyOp(o)});
+OVL.addEventListener('click',e=>{if(!e.target.closest('#ovTr'))return;const o=ovState(),n={...o,tr:!o.tr,op:o.op||65};setOv(n);applyOp(n)});
+window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w!=='overlay')return;const o=ovState();if(o.tr)applyOp(o);if(o.mini)window.pywebview.api.ov_mini(true)}).catch(()=>{})}catch(e){}});
 
 // ---------- mises à jour (appli PC, via GitHub) ----------
 const UPD=$('#updBtn');
@@ -1549,7 +1552,7 @@ body.ovl main{padding:0}
 #ovl{padding:10px;display:grid;gap:8px}
 #ovl[hidden]{display:none}
 .ovh{display:flex;gap:6px}.ovh select{flex:1;min-height:40px;border-radius:6px;padding:0 8px;color:#fff}
-#ovl .seg button{flex:1;display:grid;line-height:1.2;padding:4px 6px;min-height:42px}#ovl .seg button small{font-size:10px;opacity:.7}
+#ovl .seg button{flex:1;display:grid;line-height:1.2;padding:4px 4px;min-height:42px;min-width:0}#ovl .seg button small{font-size:10px;opacity:.7}
 #ovl .ovbd{--hx:clamp(30px,11.4vw,58px)}
 #ovl .lbl{margin:4px 0 0}
 #ovl .units{display:flex;flex-wrap:wrap;gap:4px}
@@ -1627,7 +1630,8 @@ body.ovl main{padding:0}
 .pivb img{width:34px;height:34px;border-radius:6px;object-fit:cover}.pivb span{display:grid;line-height:1.25}.pivb b{font-size:13px}.pivb small{font-size:11px;color:var(--mut)}
 .hrow{display:grid;grid-template-columns:30px 70px minmax(0,1fr);gap:6px;align-items:center;margin-bottom:6px;font-size:12px}
 .hrow img{width:30px;height:30px;border-radius:6px;object-fit:cover}.hrow div{display:flex;flex-wrap:wrap;gap:4px}.hrow .chip{font-size:12px;padding:2px 6px}
-.ovop{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut)}.ovop input{flex:1}
+.ovop{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut)}.ovop input{flex:1}.ovop b{color:#fff;min-width:36px;text-align:end}
+.ovtr{font-size:18px}.ovtr.on{background:#3d63d8!important;color:#fff;border-color:#3d63d8!important}
 #ovl .ovh .cpk{flex:1;min-width:0}
 </style>
 </body>
