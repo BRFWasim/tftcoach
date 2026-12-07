@@ -1,10 +1,10 @@
 {
- "version": "2026.12.07.96",
- "notes": "Correction : l'appli recharge toujours la dernière version de la page (plus d'ancienne copie en cache).",
+ "version": "2026.12.07.99",
+ "notes": "Déblocages : l'appli signale les champions à débloquer (ex. Lulu) et quelles unités ajouter pour y arriver.",
  "files": {
-  "app/index.html": "fea526dbddffea2a8430764abd21fc868e772fee2b2c350c978ba376d63d4fb3",
-  "app/tftdata.json": "2bb58e8e0b0cb9221c4a56a1d08ede49eb6e01913907bd6c493c1c738c4fa108",
-  "tftlive.py": "4b9c9c94b2f1529b80ce126c596a68eb3f369856e6a707dc9e1c982f843389c1",
+  "app/index.html": "fafdbffebf891fd2573f44c5cea80f62b765eeaf661252369996706a0805d484",
+  "app/tftdata.json": "3bb0ffb5bec0bfda4cd38561211ed16abb50ff8eeef21cb0ca44e5dc8a91c6e8",
+  "tftlive.py": "0167a173a653a545e4a4306f88eb2023ee8998d6e34e22d76cfa299d87415644",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
  }
 }

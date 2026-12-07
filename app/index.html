@@ -164,6 +164,7 @@ select{min-height:44px;border-radius:6px;border:1px solid var(--line);background
     <div class="seg" id="fDiff">
       <button aria-pressed="true" data-v="">Toute difficulté</button><button aria-pressed="false" data-v="Easy">Facile</button><button aria-pressed="false" data-v="Medium">Moyen</button><button aria-pressed="false" data-v="Hard">Dur</button>
     </div>
+    <div class="seg" id="tView"><button data-v="cards" aria-pressed="true">Cartes</button><button data-v="list" aria-pressed="false">Liste</button></div>
     <select id="sort" aria-label="Trier par">
       <option value="avg">Trier : place moyenne</option><option value="top4">Trier : top 4 %</option><option value="win">Trier : victoire %</option><option value="games">Trier : popularité</option>
     </select>
@@ -500,6 +501,12 @@ td.n,th.r{text-align:end;white-space:nowrap}
       <div class="craft" id="craft"></div>
     </div>
   </div>
+  <div class="ittier">
+    <div class="mh"><h2>Tier list des objets</h2><span class="tag">Stats MetaTFT (Platine+, 3 jours) : place moyenne quand l'objet est joué</span></div>
+    <div class="filters"><div class="seg" id="itCat"><button data-c="craft" aria-pressed="true">Objets</button><button data-c="artifact" aria-pressed="false">Artefacts</button><button data-c="radiant" aria-pressed="false">Radiants</button><button data-c="emblem" aria-pressed="false">Emblèmes</button></div>
+    <select id="itUnit" aria-label="Pour quel champion"><option value="">Pour tous les champions</option></select></div>
+    <div id="itList"></div>
+  </div>
   <div class="sheet">
     <div class="mh"><h2>Toutes les recettes</h2><span class="tag">Rose = objet joué par un carry méta</span></div>
     <table id="sheet"></table>
@@ -592,6 +599,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:30px}
     <p class="hint" id="stageHint" style="margin:6px 0 0"></p>
     <div class="side3"><span>Côté ennemi ↑</span><span>Rang du fond ↓ (carrys)</span></div>
     <div class="board" id="board"></div>
+    <div id="bUnl"></div>
     <div class="lbl" style="margin-top:12px">Objectif d'étoiles</div>
     <div class="bench" id="bStars"></div>
     <div class="legend"><span style="--kc:#a0a4b0">1 coût</span><span style="--kc:#1bc660">2 coûts</span><span style="--kc:#1a8ce8">3 coûts</span><span style="--kc:#c440da">4 coûts</span><span style="--kc:#ffb93b">5 coûts</span><span style="--kc:#ff6fae">7 coûts</span></div>
@@ -761,7 +769,7 @@ function renderPicked(){
   if(typeof pushPresence==='function')pushPresence();
   if(typeof renderLive==='function'&&LIVE)renderLive();
 }
-function renderAll(){renderPicked();renderMatches();renderTier();fillLogSelect();renderLog();if(CMP_READY){renderComp();renderSheet();renderDuo();try{renderAug();renderOvl()}catch(e){}}}
+function renderAll(){renderPicked();renderMatches();renderTier();fillLogSelect();renderLog();if(CMP_READY){renderComp();renderSheet();renderDuo();try{renderAug();renderOvl()}catch(e){}try{checkPatch();renderItemTier()}catch(e){}}}
 let CMP_READY=false;
 
 // recherche
@@ -983,7 +991,7 @@ function drawBoard(){
   const at={};for(const u in BPOS)if(keep.has(u))at[BPOS[u]]=u;
   let html='';for(let r=0;r<4;r++){html+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const i=r*7+col,u=at[i];
     if(u){const k=COST[u]||0,s=stars(BC,u),ini=u.replace(/[^A-Za-zÀ-ÿ]/g,'').slice(0,2);
-      html+=`<button data-u="${esc(u)}" class="hex u${BSEL===u?' selh':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u)}, ${s} étoiles"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u)}</span>${HOLD[u]?`<span class="it">${HOLD[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
+      html+=`<button data-u="${esc(u)}" class="hex u${BSEL===u?' selh':''}${s===3?' g3':''}${u===BC.carry?' cyh':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u)}, ${s} étoiles"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u)}</span>${HOLD[u]?`<span class="it">${HOLD[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
     else html+=`<button class="hex" data-h="${i}" aria-label="Case vide"></button>`}html+='</div>'}
   $('#board').innerHTML=html;
 }
@@ -1008,7 +1016,7 @@ if(!MB||typeof MB!=='object')MB={name:'',units:{}};MB={name:String(MB.name||'').
 function mbStore(){try{localStorage.setItem('tftMB',JSON.stringify(MB));localStorage.setItem('tftSaved',JSON.stringify(SAVED))}catch(e){}}
 function renderPal(){const q=norm($('#palQ').value);$('#pal').innerHTML=ALLCH.filter(n=>(!palCost||COST[n]===palCost)&&(!q||norm(n).includes(q))&&(!palTr||((UIX[nk(n)]||[0,{}])[1].t||[]).includes(palTr))).map(n=>`<button style="--kc:${KC[COST[n]]}" class="${PSEL===n?'on':''}" data-ch="${esc(n)}">${av(n)}${esc(n)}</button>`).join('')||'<span class="tag">Aucun</span>'}
 function hexHTML(i,u){if(!u)return `<button class="hex" data-h="${i}" aria-label="Case vide"></button>`;const k=COST[u.n]||0,ini=u.n.replace(/[^A-Za-zÀ-ÿ]/g,'').slice(0,2);
-  return `<button data-u="${esc(u.n)}" class="hex u${USEL===i?' selh':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u.n)}, ${u.s} étoiles"><img class="hp" src="${pic(u.n)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${u.s}">${starTxt(u.s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u.n)}</span>${u.it&&u.it.length?`<span class="it">${u.it.map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
+  return `<button data-u="${esc(u.n)}" class="hex u${USEL===i?' selh':''}${u.s===3?' g3':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u.n)}, ${u.s} étoiles"><img class="hp" src="${pic(u.n)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${u.s}">${starTxt(u.s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u.n)}</span>${u.it&&u.it.length?`<span class="it">${u.it.map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
 function recFor(n){if(!TD||!TD.R)return[];for(const k in TD.R)if(nk(k)===nk(n))return TD.R[k];return[]}
 const embTrait=x=>{const m=/^Emblème (?:de |d'|d’)(.+)$/.exec(x);return m?m[1]:null};
 function renderTraits(){const box=$('#mbTraits');if(!TD){return}const cnt={},seen=new Set();
@@ -1218,7 +1226,7 @@ function renderOvl(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(e){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
   const at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
   let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
-    if(u){const s=stars(c,u);b+=`<div class="hex u" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span></span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
+    if(u){const s=stars(c,u);b+=`<div class="hex u${s===3?' g3':''}${u===c.carry?' cyh':''}" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span></span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
   const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6);
   OVL.innerHTML=`<div class="ovh"><select id="ovC" aria-label="Compo suivie">${COMPS.map(x=>`<option${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
   <div class="seg" id="ovSt">${P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s)}</small></button>`).join('')}</div>
@@ -1260,7 +1268,7 @@ $('#rGo').addEventListener('click',async()=>{const st=$('#rState');
     st.textContent=`${add} partie${add>1?'s':''} ajoutée${add>1?'s':''} à « Mes parties »${skip?` · ${skip} ignorée${skip>1?'s':''} (déjà notées, ou Double Up / autre mode)`:''}.`}
   catch(e){st.textContent='Import impossible : '+(e&&e.message||e)}finally{b.disabled=false}});
 
-function afterTD(){try{_DC.clear()}catch(e){}try{fillPalTrait();renderMbAug()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
+function afterTD(){try{_DC.clear();_DUC.clear();_SPC.clear()}catch(e){}try{renderItemTier();renderDuo();checkPatch()}catch(e){}try{fillPalTrait();renderMbAug()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
 try{agIndex();renderAug()}catch(e){}
 // ================= ajouts v2 : objets sur le board, choix de compo avec portraits, panneau « Ce que j'ai », overlay complet, mises à jour =================
 // ---------- persos importants et leurs objets ----------
@@ -1328,7 +1336,7 @@ renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   if(LV){keep=new Set(LV.u);pos=boardPos(c,D,LV)}
   const H=holders(c,pos,keep),at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
   let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
-    if(u){const s=stars(c,u);b+=`<div class="hex u" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span>${H[u]&&H[u].length?`<span class="it">${H[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
+    if(u){const s=stars(c,u);b+=`<div class="hex u${s===3?' g3':''}${u===c.carry?' cyh':''}" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span>${H[u]&&H[u].length?`<span class="it">${H[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
   const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6),mini=!!o.mini,g=Math.max(0,Math.min(200,+o.g||0)),lv=o.lv||(LV?Math.min(10,Math.max(4,LV.l)):[5,7,8][st]),ck=Math.min(5,COST[c.carry]||4);
   const inter=Math.min(5,Math.floor(g/10)),spend=g>=50?g-50:g-inter*10;
   const holdersHTML=Object.entries(H).filter(([u,l])=>l.length).map(([u,l])=>`<div class="hrow"><img src="${pic(u)}" alt="" data-u="${esc(u)}" onerror="this.remove()"><span>${esc(u)}</span><div>${l.map(i=>`<span class="chip i${blocked.includes(i)?' off':''}" data-i="${esc(i)}">${ii(i)||''}${esc(i)}</span>`).join('')}</div></div>`).join('');
@@ -1338,6 +1346,7 @@ renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   <div class="board ovbd">${b}</div>
   ${mini?'':`
   ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${D&&lvTimeline(D)?`<li><b>${esc(lvTimeline(D))}</b></li>`:''}${LV&&LV.early&&LV.w?`<li>Ce board gagne ${Math.round(LV.w*100)} % de ses rounds.</li>`:''}${stagePlanTips(c,LV?(LV.l<=5?0:LV.l<=7?1:2):st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
+  ${unlockInfo(c).length?ovSec(o,'unl','Déblocages'+(unlockInfo(c).some(r=>!r.ok)?' ⚠':''),unlockHTML(c,true)):''}
   ${ovSec(o,'items','Objets',`${holdersHTML}<div class="lbl">Il me manque…</div><div class="cmiss sm">${missHTML(miss,true)}</div>${miss.size&&blocked.length?`<div class="lbl">À la place sur ${esc(c.carry)}</div><div class="units">${alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')||'<span class="tag">Garde tes composants.</span>'}</div>`:''}`)}
   ${ovSec(o,'eco','Éco rapide',`<div class="ovg"><button data-g="-10">−10</button><button data-g="-1">−1</button><output>${g} PO</output><button data-g="1">+1</button><button data-g="10">+10</button></div><p class="ovl-p">Intérêts : <b>+${inter} PO</b> · dépensable sans perdre d'intérêts : <b>${spend} PO</b>${g<50?` · encore ${50-g} PO pour le max`:''}</p>`)}
   ${ovSec(o,'odds','Taux du shop',`<div class="ovlv">${[4,5,6,7,8,9,10].map(n=>`<button data-lv="${n}" aria-pressed="${n===lv}">${n}</button>`).join('')}</div><div class="odds">${ODDS[lv].map((p,k)=>`<div class="${k+1===ck?'me':''}"><span>${k+1} coût${k?'s':''}</span><i style="--w:${p}%"></i><b>${p} %</b></div>`).join('')}</div><p class="ovl-p">Ta carry ${esc(c.carry)} coûte ${COST[c.carry]||'?'} PO. Taux du Set 18 : ils peuvent bouger un peu avec le Set 19.</p>`)}
@@ -1439,6 +1448,136 @@ function renderMbAug(){const box=$('#mbAug');if(!box||!TD)return;const units=[..
   box.innerHTML=`<div class="mbres">${best&&bj>=0.35?`<div class="mbcomp"><img src="${pic(best.carry)}" alt="" onerror="this.remove()"><div><span class="lbl" style="margin:0">Ton board ressemble à</span><b>${esc(best.name)}</b><small>${Math.round(bj*100)} % des unités en commun · ${best.avg.toFixed(2)} place moy.</small></div><button class="ghost" data-board="${esc(best.name)}">Voir le board</button></div>`:`<p class="hint" style="margin:0">Pas de compo méta proche : augments choisis d'après tes types actifs.</p>`}
   <div class="lbl" style="margin-top:12px">Augments conseillés pour ce board</div><div class="agg">${list.map(a=>agCard(a,top.includes(a)||a[4].some(t=>act[t]))).join('')||'<span class="tag">Active au moins un type pour avoir des conseils.</span>'}</div>
   <p class="note" style="margin-top:8px">En vert : pris par les joueurs de cette compo (MetaTFT) ou liés à tes types actifs.</p></div>`}
+// ================= ajouts v4 : stats Double Up, alerte patch, tier list des objets =================
+// ---------- Double Up : vraies stats MetaTFT (file Double Up) ----------
+var _DUC=new Map();
+function duOf(c){if(!c||!TD||!Array.isArray(TD.DU)||!TD.DU.length)return null;const key=c.name+'|'+c.units.join(',')+'|'+TD.DU.length;if(_DUC.has(key))return _DUC.get(key);
+  const S=new Set(c.units.map(nk));let best=null,bj=0;for(const r of TD.DU){const R=[...new Set(r[0].map(nk))];const i=R.filter(x=>S.has(x)).length;const j=i/((S.size+R.length-i)||1);if(j>bj){bj=j;best=r}}
+  const r=bj>=0.6?{t:best[1],top2:best[2],win:best[3],n:best[4]}:null;_DUC.set(key,r);return r}
+function duVal(c){const d=duOf(c);return d?d.t:(c.avg+0.6)/2}
+duoPairs=function(){const N=COMPS.map(needs),out=[];
+  for(let i=0;i<COMPS.length;i++)for(let j=i+1;j<COMPS.length;j++){const a=COMPS[i],b=COMPS[j];if(a.carry===b.carry)continue;
+    if(duoMine&&a.name!==duoMine&&b.name!==duoMine)continue;if(duoEasy&&a.diff!=='Easy'&&b.diff!=='Easy')continue;
+    const shared=a.units.filter(u=>b.units.includes(u)),contest=CMP.reduce((s,c)=>s+Math.min(N[i][c]||0,N[j][c]||0),0);
+    out.push({a,b,shared,contest,score:(duVal(a)+duVal(b))/2+.04*shared.length+.03*contest})}
+  return out.sort((x,y)=>x.score-y.score)};
+duoSide=function(c){const t=tierOf(c.avg),d=duOf(c);return `<div class="side2"><h3><span class="tier t${t}">${t}</span><img class="cav sm" src="${pic(c.carry)}" alt="" onerror="this.remove()">${esc(c.name)}</h3><div class="tag">${esc(c.style)} · ${esc(DIFF[c.diff]||c.diff)}</div>
+  ${d?`<div class="dus"><span><b>${d.t.toFixed(2)}</b> place d'équipe</span><span><b>${Math.round(d.top2)} %</b> top 2</span><span><b>${Math.round(d.win)} %</b> victoire</span></div>`:`<div class="dus none">Pas assez de parties en Double Up · ${c.avg.toFixed(2)} place moy. en solo</div>`}
+  <div class="units">${c.items.map(i=>`<span data-i="${esc(i)}" class="chip i">${ii(i)}${esc(i)}</span>`).join('')}</div><div class="lbl" style="margin:0">Carry : ${esc(c.carry)}</div></div>`};
+renderDuo=function(){const s=$('#duoMine');if(s.options.length!==COMPS.length+1){s.innerHTML='<option value="">— Aucune, montre les meilleurs duos —</option>'+COMPS.map(c=>`<option>${esc(c.name)}</option>`).join('')}
+  s.value=COMPS.some(c=>c.name===duoMine)?duoMine:'';if(!s.value)duoMine='';
+  const l=duoPairs().slice(0,8),has=TD&&TD.DU&&TD.DU.length;
+  $('#duoTitle').textContent=duoMine?`Meilleurs partenaires pour ${duoMine}`:'Meilleurs duos';
+  const tg=$('#duoTitle').nextElementSibling;if(tg)tg.textContent=has?'Stats Double Up MetaTFT (Platine+, 3 jours)':'Calculé depuis les compos classées';
+  $('#duoList').innerHTML=l.length?l.map(p=>{const [x,y]=duoMine&&p.b.name===duoMine?[p.b,p.a]:[p.a,p.b];const v=(duVal(x)+duVal(y))/2,both=duOf(x)&&duOf(y);
+    return `<div class="duo">${duoSide(x)}<div class="mid"><div><b>${v.toFixed(2)}</b>place d'équipe<br>moy. ${both?'':'(estimée)'}</div></div>${duoSide(y)}<div class="clash">Unités en commun : <b class="${p.shared.length?'bad':''}">${p.shared.length?esc(p.shared.join(', ')):'aucune'}</b> · Composants disputés : <b class="${p.contest>2?'bad':''}">${p.contest}</b></div></div>`}).join(''):`<div class="panel empty">Aucun duo avec ce filtre.</div>`};
+
+// ---------- alerte nouveau patch ----------
+const PBAN=document.createElement('div');PBAN.id='patchBan';PBAN.hidden=true;document.querySelector('main').prepend(PBAN);
+function basePatch(p){const m=/\d+\.\d+/.exec(String(p||''));return m?m[0]:String(p||'')}
+function snapNow(){return {patch:basePatch(META&&META.patch),full:String(META&&META.patch||''),c:COMPS.map(c=>[c.name,c.units,c.avg]),t:Date.now()}}
+function matchSnap(c,list){const S=new Set(c.units.map(nk));let best=null,bj=0;for(const r of list){const R=new Set(r[1].map(nk));const i=[...R].filter(x=>S.has(x)).length;const j=i/((S.size+R.size-i)||1);if(j>bj){bj=j;best=r}}return bj>=0.6?best:null}
+function checkPatch(){if(!META||!COMPS.length)return;let s=null;try{s=JSON.parse(localStorage.getItem('tftPatchSnap')||'null')}catch(e){}
+  const cur=basePatch(META.patch);if(!cur)return;
+  if(!s||!s.patch){try{localStorage.setItem('tftPatchSnap',JSON.stringify(snapNow()))}catch(e){}return}
+  if(s.patch===cur){if(!PBAN.dataset.open){try{localStorage.setItem('tftPatchSnap',JSON.stringify(snapNow()))}catch(e){}}return}
+  const rows=COMPS.map(c=>{const o=matchSnap(c,s.c||[]);return {c,o,d:o?o[2]-c.avg:null}});
+  const up=rows.filter(r=>r.d!=null&&r.d>=0.05).sort((a,b)=>b.d-a.d).slice(0,4),dn=rows.filter(r=>r.d!=null&&r.d<=-0.05).sort((a,b)=>a.d-b.d).slice(0,4),nw=rows.filter(r=>!r.o).sort((a,b)=>a.c.avg-b.c.avg).slice(0,3);
+  const li=(r,cls)=>`<button class="pbc ${cls}" data-board="${esc(r.c.name)}"><img src="${pic(r.c.carry)}" alt="" onerror="this.remove()"><span><b>${esc(r.c.name)}</b><small>${r.c.avg.toFixed(2)} place moy.${r.d!=null?` · ${r.d>0?'▲':'▼'} ${Math.abs(r.d).toFixed(2)}`:' · nouvelle'}</small></span></button>`;
+  PBAN.dataset.open='1';PBAN.hidden=false;
+  PBAN.innerHTML=`<div class="pbh"><div><b>Nouveau patch ${esc(cur)}</b><span> (avant : ${esc(s.patch)})</span><p class="hint" style="margin:2px 0 0">Ce qui a changé dans la méta depuis le dernier patch.</p></div><button class="ghost" id="pbOk">OK, compris</button></div>
+  <div class="pbg">${up.length?`<div><div class="lbl">Montent</div>${up.map(r=>li(r,'up')).join('')}</div>`:''}${dn.length?`<div><div class="lbl">Descendent</div>${dn.map(r=>li(r,'dn')).join('')}</div>`:''}${nw.length?`<div><div class="lbl">Nouvelles</div>${nw.map(r=>li(r,'nw')).join('')}</div>`:''}${!up.length&&!dn.length&&!nw.length?'<p class="hint">Pas de gros changement sur les compos.</p>':''}</div>`}
+PBAN.addEventListener('click',e=>{if(e.target.id==='pbOk'){PBAN.hidden=true;delete PBAN.dataset.open;try{localStorage.setItem('tftPatchSnap',JSON.stringify(snapNow()))}catch(x){}}});
+
+// ---------- tier list des objets ----------
+let ITC='craft',ITU='';
+const ITCAT={craft:'Objets',artifact:'Artefacts',radiant:'Radiants',emblem:'Emblèmes'};
+function itIcon(x,cls){const n=tr(x[0]);return ii(n,cls)||`<img class="${cls||'ii'}" data-i="${esc(n)}" src="https://cdn.metatft.com/cdn-cgi/image/width=48,height=48,format=auto/https://cdn.metatft.com/file/metatft/items/${encodeURIComponent(x[5])}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`}
+function itTiers(list){const s=[...list].sort((a,b)=>a[2]-b[2]),n=s.length,T={};s.forEach((x,i)=>{const q=i/Math.max(1,n-1);T[x[0]]=q<=.15?'S':q<=.4?'A':q<=.7?'B':q<=.9?'C':'D'});return T}
+function renderItemTier(){const box=$('#itList');if(!box)return;
+  if(!TD||!TD.IT||!TD.IT.length){box.innerHTML='<div class="panel empty">Chargement des stats d\'objets…</div>';return}
+  $('#itCat').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===ITC));
+  const all={};for(const c in ITCAT)all[c]=itTiers(TD.IT.filter(x=>x[1]===c));
+  const sel=$('#itUnit');if(sel.options.length<2){const us=Object.keys(TD.R||{}).map(tr).sort((a,b)=>a.localeCompare(b,'fr'));sel.innerHTML='<option value="">Pour tous les champions</option>'+us.map(u=>`<option>${esc(u)}</option>`).join('')}
+  sel.value=ITU;
+  let list=TD.IT.filter(x=>x[1]===ITC);
+  if(ITU){const rec=recFor(ITU).map(tr);const byName=new Map(TD.IT.map(x=>[tr(x[0]),x]));
+    const forU=TD.IT.filter(x=>x[4].map(nk).includes(nk(ITU))).map(x=>tr(x[0]));const names=[...new Set([...rec,...forU])];
+    const rows=names.map(n=>byName.get(n)).filter(Boolean);
+    box.innerHTML=`<div class="itu"><img src="${pic(ITU)}" alt="" onerror="this.remove()"><div><b>Meilleurs objets pour ${esc(ITU)}</b><small>Dans l'ordre où les joueurs les mettent le plus sur lui (MetaTFT).</small></div></div><div class="agg">${rows.map(x=>itCard(x)).join('')||'<span class="tag">Pas de données pour ce champion.</span>'}</div>`;return}
+  const T=all[ITC];box.innerHTML='SABCD'.split('').map(t=>[t,list.filter(x=>T[x[0]]===t)]).filter(g=>g[1].length).map(([t,l])=>`<div class="agrow"><div class="tier t${t}">${t}</div><div class="agg">${l.map(x=>itCard(x)).join('')}</div></div>`).join('')}
+function itCard(x,tier){const n=tr(x[0]);return `<div class="itc" data-i="${esc(n)}">${itIcon(x,'iti')}<span><b>${esc(n)}${tier?` <em class="itt t${tier}">${tier}</em>`:''}</b><small>${x[2].toFixed(2)} place moy. · ${x[3]>=1?x[3].toFixed(0):x[3].toFixed(1)} % des parties</small><i class="itp">${x[4].slice(0,4).map(u=>`<img src="${pic(u)}" alt="" data-u="${esc(u)}" title="${esc(u)}" onerror="this.remove()">`).join('')}</i></span></div>`}
+$('#itCat').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;ITC=b.dataset.c;ITU='';renderItemTier()});
+$('#itUnit').addEventListener('change',e=>{ITU=e.target.value;renderItemTier()});
+try{checkPatch();renderItemTier()}catch(e){}
+// ================= ajouts v5 : visuel (types en icônes, courbes 7 jours, liste compacte) =================
+function traitIcon(t,cls){const T=TD&&TD.T&&TD.T[t];return T&&T.k?`<img class="${cls||'tri'}" src="https://cdn.metatft.com/cdn-cgi/image/width=32,height=32,format=auto/https://cdn.metatft.com/file/metatft/traits/${encodeURIComponent(T.k)}.png" alt="" loading="lazy" onerror="this.remove()">`:''}
+function traitLvl(t,n){const T=TD&&TD.T&&TD.T[t];if(!T)return 0;const bp=[...new Set(T.b.map(b=>b[0]).filter(x=>x>0))].sort((a,b)=>a-b);const r=bp.filter(x=>n>=x).length;if(!r)return 0;if(r>=bp.length)return bp.length>=4?4:3;return r>=2?2:1}
+function traitBadges(c,max){if(!TD)return '';const tr=compTraits(c);return Object.entries(tr).map(([t,n])=>[t,n,traitLvl(t,n)]).sort((a,b)=>b[2]-a[2]||b[1]-a[1]).slice(0,max||7).map(([t,n,l])=>`<span class="trb l${l}" data-tr="${esc(t)}">${traitIcon(t)}<b>${n}</b></span>`).join('')}
+var _SPC=new Map();
+function spOf(c){if(!c||!TD||!Array.isArray(TD.SP)||!TD.SP.length)return null;const key=c.name+'|'+c.units.join(',')+'|'+TD.SP.length;if(_SPC.has(key))return _SPC.get(key);
+  const S=new Set(c.units.map(nk));let best=null,bj=0;for(const r of TD.SP){const R=[...new Set(r[0].map(nk))];const i=R.filter(x=>S.has(x)).length;const j=i/((S.size+R.length-i)||1);if(j>bj){bj=j;best=r}}
+  const r=bj>=0.6?best[1]:null;_SPC.set(key,r);return r}
+function spark(c,w,h){const p=spOf(c);if(!p||p.length<3)return '';w=w||70;h=h||24;const v=p.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),rg=Math.max(.08,mx-mn),pad=3;
+  const xy=v.map((y,i)=>[pad+i*(w-2*pad)/(v.length-1),pad+(y-mn)/rg*(h-2*pad)]);const d=xy.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');
+  const good=v[v.length-1]<=v[0];const last=xy[xy.length-1];
+  return `<svg class="spk ${good?'g':'b'}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Place moyenne sur ${v.length} jours : de ${v[0].toFixed(2)} à ${v[v.length-1].toFixed(2)}"><title>Place moyenne jour par jour (MetaTFT) : ${p.map(x=>x[0].slice(3)+'/'+x[0].slice(0,2)+' '+x[1].toFixed(2)).join(' · ')}</title><path d="${d}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2"/></svg>`}
+// carte de compo : bande de tier, carry en grand, types actifs, courbe
+card=function(c,match){const t=tierOf(c.avg);const units=c.units.map(u=>utile(c,u)).join('');
+  const items=c.items.map(i=>`<span data-i="${esc(i)}" class="chip i${sel.i.has(i)?' hit':''}">${ii(i)}${esc(i)}</span>`).join('');
+  let extra='';if(match){const miss=c.units.filter(u=>!sel.u.has(u));extra=`<div class="miss">Il te manque : <b>${miss.length?esc(miss.join(', ')):'rien, go !'}</b></div>`}
+  return `<article class="card ct${t}"><div class="ch"><div class="tier t${t}">${t}</div><img class="cav big" data-u="${esc(c.carry)}" src="${pic(c.carry)}" alt="" loading="lazy" onerror="this.remove()"><div class="cht"><h3>${esc(c.name)}</h3><div class="tag">${esc(c.style)} · ${esc(DIFF[c.diff]||c.diff)}${trendHTML(c)}${unlockBadge(c)}</div><div class="trbs">${traitBadges(c,6)}</div></div>${match?`<div class="score"><b>${match}%</b>de ton board</div>`:`<div class="spw">${spark(c)}</div>`}</div>
+  <div class="stats"><div><b>${c.avg.toFixed(2)}</b><span>place moy.</span></div><div><b>${c.top4.toFixed(0)} %</b><span>top 4</span></div><div><b>${c.win.toFixed(0)} %</b><span>victoire</span></div></div>
+  <div><div class="lbl">Objets sur ${esc(c.carry)}</div><div class="units">${items}</div></div>
+  <div><div class="lbl">Unités · objectif d'étoiles</div><div class="tiles">${units}</div></div>${extra}
+  <button class="btnc bview" data-board="${esc(c.name)}">Voir le board</button></article>`};
+// tier list : cartes ou liste compacte
+let TVIEW='cards';try{TVIEW=localStorage.getItem('tftTierView')||'cards'}catch(e){}
+function row(c){const t=tierOf(c.avg);return `<div class="crow ct${t}"><div class="tier t${t}">${t}</div><img class="cav" data-u="${esc(c.carry)}" src="${pic(c.carry)}" alt="" loading="lazy" onerror="this.remove()">
+  <div class="crn"><b>${esc(c.name)}</b><small>${esc(c.style)} · ${esc(DIFF[c.diff]||c.diff)}${trendHTML(c)}${unlockBadge(c)}</small><span class="trbs">${traitBadges(c,5)}</span></div>
+  <div class="cru">${c.units.map(u=>{const s=stars(c,u);return `<span class="mu k${COST[u]||0}" data-u="${esc(u)}"><i class="st s${s}">${starTxt(s)}</i><img src="${pic(u)}" alt="${esc(u)}" loading="lazy" onerror="this.style.visibility='hidden'"></span>`}).join('')}</div>
+  <div class="crs"><b>${c.avg.toFixed(2)}</b><small>place</small></div><div class="crs"><b>${c.top4.toFixed(0)} %</b><small>top 4</small></div><div class="crs hide-s"><b>${c.win.toFixed(0)} %</b><small>victoire</small></div>
+  <div class="crk hide-s">${spark(c,64,22)}</div><button class="ghost" data-board="${esc(c.name)}">Board</button></div>`}
+renderTier=function(){let l=COMPS.filter(c=>(!filt.style||(filt.style==='reroll')===/reroll/i.test(c.style))&&(!filt.diff||c.diff===filt.diff));
+  const k=filt.sort;l.sort((a,b)=>k==='avg'?a.avg-b.avg:b[k]-a[k]);const box=$('#tierList');
+  box.className=TVIEW==='list'?'crows':'cards';$('#tView').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===TVIEW));
+  box.innerHTML=l.length?l.map(c=>TVIEW==='list'?row(c):card(c)).join(''):`<div class="empty">Rien avec ces filtres.</div>`};
+$('#tView').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;TVIEW=b.dataset.v;try{localStorage.setItem('tftTierView',TVIEW)}catch(x){}renderTier()});
+// icônes de types dans Mon board et l'infobulle
+const _renderTraits=renderTraits;renderTraits=function(){_renderTraits();document.querySelectorAll('#mbTraits .trw').forEach(r=>{const t=r.dataset.tr;if(!r.querySelector('.tri')){const b=r.querySelector('b');const ic=traitIcon(t,'tri');if(b&&ic)b.insertAdjacentHTML('afterbegin',ic)}})};
+const _tipTrait=tipTrait;tipTrait=function(t){const h=_tipTrait(t);if(!h)return h;const ic=traitIcon(t,'tipt');return ic?h.replace('<div class="th"><div>','<div class="th"><span class="tipti">'+ic+'</span><div>'):h};
+// ---------- déblocages : champions verrouillés et ce qu'il faut pour les débloquer ----------
+function uInfo(n){const h=UIX[nk(n)];return h?h[1]:null}
+function unitsOfTrait(t){if(!TD)return[];return Object.entries(TD.U).filter(([n,u])=>(u.t||[]).includes(t)).map(([n])=>tr(NAME_UI[n]||n))}
+var NAME_UI={"K'Santé":"K'Sante","Zoé":"Zoe","Séraphine":"Seraphine","Nunu et Willump":"Nunu & Willump"};
+function unlockInfo(c){if(!TD||!TD.U)return[];const out=[];const inC=new Set(c.units.map(nk));
+  const allNames=Object.keys(TD.U),traits=Object.keys(TD.T||{}).filter(t=>t.length>2).sort((a,b)=>b.length-a.length);
+  const tdComp=c.units.filter(x=>['ekko','kennen','qiyana','senna','yasuo'].includes(nk(x))).length>=2;
+  for(const u of c.units){const I=(nk(u)==='akali'&&tdComp?uInfo('Akali TD'):null)||uInfo(u);if(!I||!I.ul)continue;const txt=I.ul;const res={u,ul:txt,ok:true,needU:[],sugg:[],why:''};
+    // champions cités
+    const champs=allNames.filter(n=>nk(n)!==nk(u)&&new RegExp('(^|[^\\p{L}])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}])','u').test(txt)).map(n=>NAME_UI[n]||n);
+    if(champs.length){const any=champs.some(n=>inC.has(nk(n)));if(!any){res.ok=false;res.needU=champs.slice(0,2);res.why='Il te faut '+champs.join(' ou ')+'.'}}
+    // types cités
+    const tr_=[];let rest=txt;for(const t of traits)if(rest.includes(t)){tr_.push(t);rest=rest.split(t).join(' ')}
+    if(/Lanceur de compétences|Combattant|Tank/i.test(txt))tr_.length=0;
+    if(tr_.length&&res.ok){const others=c.units.filter(x=>nk(x)!==nk(u));const m=/(\d+)\s+(champions|niveaux d'étoiles)/.exec(txt);
+      const members=others.filter(x=>{const J=uInfo(x);return J&&(J.t||[]).some(t=>tr_.includes(t))});
+      let have,need;
+      if(m&&m[2].startsWith('niveaux')){have=members.reduce((s,x)=>s+stars(c,x),0);need=+m[1]}
+      else if(m){have=members.length;need=+m[1]}
+      else if(/activ/i.test(txt)){const t=tr_[0],bp=(TD.T[t].b||[]).map(b=>b[0]).filter(x=>x>0).sort((a,b)=>a-b)[0]||1;have=others.filter(x=>{const J=uInfo(x);return J&&(J.t||[]).includes(t)}).length;need=bp}
+      else{have=members.length;need=1}
+      if(have<need){res.ok=false;const miss=need-have;
+        const pool=[...new Set(tr_.flatMap(unitsOfTrait))].filter(x=>!inC.has(nk(x))&&nk(x)!==nk(u)).sort((a,b)=>(COST[a]||9)-(COST[b]||9)||(!!(uInfo(a)||{}).ul)-(!!(uInfo(b)||{}).ul));
+        res.sugg=pool.slice(0,3);res.why=`Il manque ${miss} ${/niveaux/.test((m||[])[2]||'')?"niveau(x) d'étoiles":'champion'+(miss>1?'s':'')} ${tr_.join(' ou ')} dans la compo.`}}
+    out.push(res)}
+  return out}
+function unlockBadge(c){try{const L=unlockInfo(c).filter(r=>!r.ok);return L.length?` <span class="tnd unl" title="${esc(L.map(r=>r.u+' : '+r.why).join(' · '))}">⚠ ${L.length} déblocage${L.length>1?'s':''}</span>`:''}catch(e){return ''}}
+function unlockHTML(c,compact){const L=unlockInfo(c);if(!L.length)return '';
+  return `<div class="unl">${compact?'':'<div class="lbl">Déblocages</div>'}${L.map(r=>`<div class="unr ${r.ok?'ok':'warn'}"><img src="${pic(r.u)}" alt="" data-u="${esc(r.u)}" onerror="this.remove()"><div><b>${esc(r.u)}</b> <small>${esc(r.ul)}</small>
+    <div class="unn">${r.ok?'✓ Faisable avec les unités de la compo.':`⚠ ${esc(r.why)}${r.needU.length||r.sugg.length?` Ajoute le temps de le débloquer : ${[...r.needU,...r.sugg].slice(0,3).map(x=>`<span class="chip uc k${COST[x]||0}" data-u="${esc(x)}">${av(x)}${esc(x)} <i class="cst">${COST[x]||'?'} PO</i></span>`).join(' ')}${(()=>{const f=[...r.needU,...r.sugg][0],J=f&&uInfo(f);return J&&J.ul?` <small class="unsub">${esc(f)} se débloque aussi : ${esc(J.ul)}</small>`:''})()}`:''}`}</div></div></div>`).join('')}</div>`}
+window.__tft={get comps(){return COMPS},unlockInfo:c=>unlockInfo(c),openBoard:n=>openBoard(n)};
+const _rbe=renderBoardExtras;renderBoardExtras=function(){_rbe();const box=$('#bUnl');if(box&&BC)box.innerHTML=unlockHTML(BC)};
 $('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
 
 }
@@ -1575,6 +1714,81 @@ body.ovl main{padding:0}
 #ovl .note{font-size:12px;margin:0}
 
 /* ajouts v2 */
+.unl{display:grid;gap:6px;margin-top:12px}
+.unr{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;align-items:start;padding:8px;border-radius:8px;background:#161925;border:1px solid var(--line)}
+.unr img{width:38px;height:38px;border-radius:8px;object-fit:cover}
+.unr b{color:#fff}.unr small{color:var(--mut);font-size:12px}
+.unn{font-size:13px;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.unr.ok .unn{color:#3ecf8e}.unr.warn{border-color:#6b5a26;background:#211d12}.unr.warn .unn{color:#f3dfa6}
+.unn .chip{font-size:12px;padding:2px 6px}.cst{font-style:normal;color:var(--mut);font-size:11px}
+.tnd.unl{background:#3a3016;color:#f3c34f}
+.unsub{display:block;width:100%;color:#c9b77a!important;font-size:12px}
+
+/* v5 : visuel */
+.card{border-left:4px solid var(--tc,#3d4460)!important;position:relative;overflow:hidden}
+.card::after{content:"";position:absolute;inset:0 0 auto 0;height:70px;background:linear-gradient(180deg,var(--tg,transparent),transparent);pointer-events:none}
+.ctS{--tc:#ff7d7d;--tg:rgba(255,125,125,.07)}.ctA{--tc:#ffb27a;--tg:rgba(255,178,122,.06)}.ctB{--tc:#ffd97a;--tg:rgba(255,217,122,.05)}.ctC{--tc:#b5e27a;--tg:rgba(181,226,122,.04)}.ctD{--tc:#9ec3ff}
+.cav.big{width:54px;height:54px;border-radius:10px;border:2px solid var(--tc,#3d4460)}
+.ch{align-items:flex-start}.cht{flex:1;min-width:0}
+.trbs{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.trb{display:inline-flex;align-items:center;gap:3px;padding:2px 6px 2px 3px;border-radius:6px;background:#2a2e40;font-size:12px;color:#fff;cursor:default}
+.trb .tri{width:16px;height:16px}.trb b{font-weight:700}
+.trb.l1{background:#5a3b26}.trb.l2{background:#5e6577}.trb.l3{background:#8a6a1c}.trb.l4{background:linear-gradient(135deg,#ff6fae,#ffb35c,#6ef0b0,#5fb8ff,#b57bff)}
+.trb.l2 b,.trb.l3 b{color:#fff}.trb.l4 b{color:#111}
+.tri{width:18px;height:18px;object-fit:contain;flex:none}
+.trw b{display:flex!important;gap:2px;width:auto!important;min-width:28px;padding:0 4px}.trw b .tri{width:16px;height:16px}
+.tipti{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:#2a2e40}.tipt{width:26px;height:26px}
+.spw{margin-left:auto;align-self:center}
+.spk{display:block;overflow:visible}.spk path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.spk.g path{stroke:#3ecf8e}.spk.b path{stroke:#ff8a8a}.spk.g circle{fill:#3ecf8e}.spk.b circle{fill:#ff8a8a}
+.crows{display:grid;gap:6px}
+.crow{display:grid;grid-template-columns:36px 44px minmax(160px,1.3fr) minmax(0,2fr) 58px 58px 58px 70px auto;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--tc,#3d4460)}
+.crow .tier{width:32px;height:32px;font-size:16px}
+.crow .cav{width:42px;height:42px;border-radius:8px;border:2px solid var(--tc)}
+.crn{display:grid;min-width:0;line-height:1.3}.crn b{color:#fff;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crn small{color:var(--mut);font-size:12px}.crn .trbs{margin-top:3px}
+.cru{display:flex;flex-wrap:wrap;gap:4px}
+.mu{position:relative;display:block}.mu img{width:34px;height:34px;border-radius:6px;object-fit:cover;border:2px solid #555;display:block}
+.mu.k1 img{border-color:#a0a4b0}.mu.k2 img{border-color:#1bc660}.mu.k3 img{border-color:#1a8ce8}.mu.k4 img{border-color:#c440da}.mu.k5 img{border-color:#ffb93b}.mu.k7 img{border-color:#ff6fae}
+.mu .st{position:absolute;top:-7px;left:50%;transform:translateX(-50%);font-style:normal;font-size:9px;letter-spacing:-1px;background:#12141c;border-radius:3px;padding:0 2px;line-height:1.3}
+.crs{display:grid;text-align:center;line-height:1.2}.crs b{color:#fff;font-size:15px}.crs small{color:var(--mut);font-size:11px}
+.crow .ghost{min-height:36px}
+@media(max-width:1100px){.crow{grid-template-columns:32px 40px minmax(0,1fr) 56px 56px auto}.crow .cru,.crow .hide-s{display:none}}
+@media(max-width:520px){.crow{grid-template-columns:28px 36px minmax(0,1fr) 46px 46px auto;gap:6px;padding:8px}.crow .ghost{padding:0 8px;font-size:13px}.crow .cav{width:36px;height:36px}.crow .tier{width:28px;height:28px;font-size:14px}.crs b{font-size:14px}}
+.board{background:radial-gradient(ellipse at 50% 30%,rgba(107,156,255,.06),transparent 70%);border-radius:12px;padding:6px 0}
+.hex.u.g3{background:conic-gradient(from 30deg,#fff1b8,#d9a522,#fff1b8,#b8860b,#fff1b8,#d9a522,#fff1b8)!important}
+.hex.u.g3::before{inset:4px}
+.hex.cyh .nm,.hex.cyh .hp~.in .nm{background:#3d63d8!important;color:#fff!important}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.view:not([hidden]){animation:fadeIn .18s ease both}
+.card,.crow,.ag,.itc,.duo,.cr,.agrow{animation:fadeUp .26s ease both}
+.cards>*:nth-child(2),.crows>*:nth-child(2){animation-delay:.03s}.cards>*:nth-child(3),.crows>*:nth-child(3){animation-delay:.06s}.cards>*:nth-child(4),.crows>*:nth-child(4){animation-delay:.09s}.cards>*:nth-child(n+5),.crows>*:nth-child(n+5){animation-delay:.12s}
+.tip:not([hidden]){animation:fadeIn .12s ease both}
+.ov:not([hidden]) .bx{animation:fadeUp .2s ease both}
+.btnc,.ghost,.tabs button,.seg button{transition:background-color .15s,border-color .15s,transform .1s}
+.btnc:active,.ghost:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* v4 */
+.cav.sm{width:26px;height:26px;border-radius:6px;border-width:1px}
+.dus{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--mut)}.dus b{color:#fff}.dus.none{font-size:12px}
+#patchBan{background:#1b2236;border:1px solid #3d63d8;border-radius:10px;padding:14px;margin-bottom:18px}
+#patchBan[hidden]{display:none}
+.pbh{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}.pbh b{font-size:17px;color:#fff}.pbh span{color:var(--mut)}
+.pbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:10px}
+.pbc{display:flex;gap:8px;align-items:center;width:100%;padding:4px;border:1px solid var(--line);border-radius:6px;background:#161925;color:#e3e6ef;text-align:start;margin-top:4px}
+.pbc img{width:34px;height:34px;border-radius:6px;object-fit:cover}.pbc span{display:grid;line-height:1.25}.pbc b{font-size:13px}.pbc small{font-size:11px;color:var(--mut)}
+.pbc.up small{color:#3ecf8e}.pbc.dn small{color:#ff8a8a}.pbc.nw small{color:#9fb6ff}
+.ittier{margin-top:26px}
+.ittier .filters .cpk,.ittier #itUnit{min-width:220px}
+#itUnit{min-height:44px;border-radius:6px;padding:0 10px;color:#fff}
+.itc{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--line);min-width:0;cursor:default}
+.itc>span{display:grid;min-width:0;line-height:1.3}.itc b{font-size:14px;color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.itc small{font-size:12px;color:var(--mut)}
+.iti{width:40px;height:40px;border-radius:6px;flex:none;margin:0}
+.itp{display:flex;gap:3px;margin-top:3px;font-style:normal}.itp img{width:20px;height:20px;border-radius:4px;object-fit:cover}
+.itt{font-style:normal;font-size:11px;font-weight:700;padding:0 5px;border-radius:4px;color:#111;margin-left:4px}
+.itt.tS{background:#ff7d7d}.itt.tA{background:#ffb27a}.itt.tB{background:#ffd97a}.itt.tC{background:#b5e27a}.itt.tD{background:#9ec3ff}
+.itu{display:flex;gap:10px;align-items:center;margin-bottom:12px}.itu img{width:48px;height:48px;border-radius:8px;object-fit:cover}.itu div{display:grid}.itu b{color:#fff;font-size:16px}.itu small{color:var(--mut)}
+
 .paltr{width:100%;min-height:40px;margin-top:8px;border-radius:6px;padding:0 10px;color:#fff}
 .mbaug{margin-top:6px}
 .mbres{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}

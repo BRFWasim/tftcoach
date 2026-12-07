@@ -185,7 +185,7 @@ def build_td(L):
         T[t["name"]] = {"d": fix_d(res(t.get("desc"), cv, {}, False, 1)),
                         "b": [[e["minUnits"], fix_d(res(e["desc"], cv, {}, False))]
                               for e in (t.get("effects") or []) if e.get("desc")],
-                        "ty": t.get("type")}
+                        "ty": t.get("type"), "k": (t.get("apiName") or "").lower()}
     for i in L.get("items", []):
         tg = i.get("tags") or []
         k = ("comp" if "Component" in tg else "radiant" if "Radiant" in tg else "artifact" if "Artifact" in tg
@@ -358,7 +358,7 @@ def get_all(force=False):
             with open(CACHE_FILE, encoding="utf-8") as f:
                 d = json.load(f)
             # cache d'une ancienne version (sans augments / tendances) : on retelecharge
-            if all(d.get("td", {}).get(k) for k in ("A", "TR", "R", "P")):
+            if all(d.get("td", {}).get(k) for k in ("A", "TR", "R", "P", "IT", "DU", "SP")):
                 return d
     except Exception:
         pass
@@ -377,6 +377,8 @@ def get_all(force=False):
         except Exception:
             td["R"] = {}
         trait_name = {t["apiName"]: t["name"] for t in L.get("traits", [])}
+        unit_name = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"]) for u in L.get("units", [])}
+        un2 = lambda api: NAME_FIX.get(unit_name.get(api) or guess_name(api), unit_name.get(api) or guess_name(api))
         try:
             tiers = fetch_json(AUG_TIERS)["content"]["content"]["tierList"]
             td["A"] = build_aug(L.get("augments", []), trait_name,
@@ -393,6 +395,26 @@ def get_all(force=False):
             td["TR"] = build_trend(un, cdata, rows(1), rows(7))
         except Exception:
             td["TR"] = []
+        try:
+            im = fetch_json(ITEMS_MATCHES)
+            games = sum(g.get("count", 0) for g in (im.get("games") or [])) or 1
+            uip = fetch_json(UNIT_ITEMS)
+            iu = {k: [v.get("avg"), v.get("pick"), [x.get("unit") for x in (v.get("units") or [])[:5]]]
+                  for k, v in (uip.get("itemNames") or {}).items()}
+            items = [{"a": i["apiName"], "n": i["name"], "t": i.get("tags") or [], "c": len(i.get("composition") or [])}
+                     for i in L.get("items", [])]
+            td["IT"] = build_items(items, im.get("results") or [], games, iu, un2)
+        except Exception:
+            td["IT"] = []
+        try:
+            du = fetch_json(DU_STATS)
+            td["DU"] = build_du(un2, cdata, [[r.get("cluster"), r.get("places")] for r in du.get("results", []) if r.get("cluster")])
+        except Exception:
+            td["DU"] = []
+        try:
+            td["SP"] = build_spark(un2, cdata)
+        except Exception:
+            td["SP"] = []
         meta = L.get("_metadata", {})
         data = {"ok": True,
                 "meta": {"set": "Set 19 · Prismatic Tour", "patch": patch_str(cstats.get("resolved_patch")) or meta.get("patch", ""),
@@ -795,3 +817,72 @@ def get_details(force=False):
                 return json.load(f)
         except Exception:
             return {"ok": False, "error": str(e)}
+
+
+# ================================================================ tier list des objets + stats Double Up
+ITEMS_MATCHES = ("https://api-hc.metatft.com/tft-stat-api/items_matches?queue=1100&patch=current&days=3"
+                 "&rank=CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM&permit_filter_adjustment=true")
+DU_STATS = ("https://api-hc.metatft.com/tft-comps-api/comps_stats?queue=1160&patch=current&days=3"
+            "&rank=CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM&permit_filter_adjustment=true")
+
+
+def item_cat(a, tags, comp_len, name):
+    tg = " ".join(tags or [])
+    if "Emblem" in a or (name or "").startswith("Emblème"):
+        return "emblem"
+    if "Radiant" in a or "Radiant" in tg:
+        return "radiant"
+    if "Artifact" in a or "Artifact" in tg:
+        return "artifact"
+    if comp_len == 2:
+        return "craft"
+    return None
+
+
+def build_items(items, im_rows, games, item_units, unit_name):
+    """[nom, categorie, place moy., % de parties, meilleurs porteurs, icone]"""
+    info = {i["a"]: i for i in items}
+    out = []
+    for r in im_rows:
+        a, pl = r.get("itemName"), r.get("places") or []
+        i = info.get(a)
+        n = sum(pl)
+        if not i or n < 300:
+            continue
+        cat = item_cat(a, i.get("t"), i.get("c", 0), i.get("n"))
+        if not cat:
+            continue
+        avg = sum((k + 1) * v for k, v in enumerate(pl)) / n
+        us = [unit_name(u) for u in (item_units.get(a) or [None, None, []])[2]][:4]
+        out.append([i["n"], cat, round(avg, 2), round(100.0 * n / max(1, games), 2), us, a.lower()])
+    out.sort(key=lambda x: x[2])
+    return out
+
+
+def build_du(unit_name, cdata, rows):
+    """Stats Double Up par compo : [unites, place d'equipe moy. (1-4), top 2 %, victoire %, parties]"""
+    cds = cdata["results"]["data"]["cluster_details"]
+    out = []
+    for cid, pl in rows:
+        c = cds.get(str(cid))
+        if not c or not pl or len(pl) < 8:
+            continue
+        n = sum(pl[:8])
+        if n < 300:
+            continue
+        team = sum(((k // 2) + 1) * pl[k] for k in range(8)) / n
+        out.append([[unit_name(u.strip()) for u in (c.get("units_string") or "").split(",") if u.strip()],
+                    round(team, 2), round(100.0 * sum(pl[:4]) / n, 1), round(100.0 * sum(pl[:2]) / n, 1), n])
+    return out
+
+
+def build_spark(unit_name, cdata):
+    """Place moyenne jour par jour (7 jours) : [unites, [[jour, place], ...]]"""
+    out = []
+    for c in cdata["results"]["data"]["cluster_details"].values():
+        if (c.get("overall") or {}).get("count", 0) < 1500:
+            continue
+        pts = [[t["day"][5:10], round(t["avg"], 3)] for t in (c.get("trends") or []) if t.get("count", 0) >= 100]
+        if len(pts) >= 3:
+            out.append([[unit_name(u.strip()) for u in (c.get("units_string") or "").split(",") if u.strip()], pts])
+    return out
