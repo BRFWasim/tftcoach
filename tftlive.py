@@ -1,0 +1,686 @@
+"""TFT Coach - recuperation des donnees live (MetaTFT) pour la version .exe.
+
+Telecharge les donnees du set en cours (champions, objets, types, compos,
+placements) et les convertit au format utilise par l'appli.
+Garde une copie en cache pour fonctionner hors ligne.
+"""
+import json
+import os
+import re
+import time
+import urllib.request
+
+LOOKUPS = "https://data.metatft.com/lookups/TFTSet19_latest_fr_fr.json"
+COMPS = "https://api-hc.metatft.com/tft-comps-api/comps_data?queue=1100"
+STATS = ("https://api-hc.metatft.com/tft-comps-api/comps_stats?queue=1100&patch=current&days=3"
+         "&rank=CHALLENGER,DIAMOND,EMERALD,GRANDMASTER,MASTER,PLATINUM&permit_filter_adjustment=true")
+POSITIONS = "https://api-hc.metatft.com/tft-stat-api/positions"
+UNIT_ITEMS = "https://api-hc.metatft.com/tft-comps-api/unit_items_processed"
+AUG_TIERS = "https://api-hc.metatft.com/tft-stat-api/augments_tiers"
+
+# noms utilises par l'appli (portraits, couts)
+NAME_FIX = {"K'Santé": "K'Sante", "Séraphine": "Seraphine", "Zoé": "Zoe"}
+
+CACHE_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "TFTCoach")
+CACHE_FILE = os.path.join(CACHE_DIR, "live_cache.json")
+
+
+def fetch_json(url, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 TFTCoach/1.0",
+                                               "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+# ---------------------------------------------------------------- infobulles
+def nf(v):
+    r = round(v * 100) / 100
+    s = ("%g" % r) if r != int(r) else str(int(r))
+    return s.replace(".", ",")
+
+
+def cv_val(cv, row, col, is_unit):
+    a = (cv or {}).get(row)
+    if not a:
+        return None
+    if col is not None:
+        best = None
+        for x, y in a:
+            if x <= col:
+                best = y
+        return a[-1][1] if best is None else best
+    if is_unit:
+        by = {x: y for x, y in a}
+        if all(k in by for k in (1, 2, 3)) and not (by[1] == by[2] == by[3]):
+            return [by[1], by[2], by[3]]
+    for x, y in a:
+        if x == 1:
+            return y
+    return a[-1][1]
+
+
+ICON = [("critchance", "chance de coup critique"), ("critdamage", "dégâts critiques"),
+        ("attackspeed", "vitesse d'attaque"), ("as", "vitesse d'attaque"), ("ad", "dégâts d'attaque"),
+        ("ap", "puissance"), ("health", "PV"), ("armor", "armure"), ("mr", "résistance magique"),
+        ("mana", "mana"), ("damageamp", "amplification des dégâts"), ("durability", "durabilité"),
+        ("omnivamp", "omnivampirisme"), ("shield", "bouclier")]
+
+
+def icon_lbl(ic):
+    if not ic:
+        return ""
+    l = ic.lower().replace("icon.", "").split(",")[0].strip()
+    for k, v in ICON:
+        if l == k:
+            return v
+    for k, v in ICON:
+        if k in l:
+            return v
+    return ""
+
+
+def fmt(v, pct):
+    if v is None:
+        return "?"
+    if isinstance(v, list):
+        return "/".join(fmt(x, pct) for x in v)
+    return nf(v * 100) + " %" if pct else nf(v)
+
+
+def attr_get(a, name):
+    m = re.search(name + r'="([^"]+)"', a, re.I)
+    return m.group(1) if m else None
+
+
+def res(s, cv, attr, is_unit, col=None):
+    if not s:
+        return ""
+
+    def curve(m):
+        a = m.group(1)
+        row = attr_get(a, "row")
+        c = attr_get(a, "column")
+        pct = 'format="percent"' in a
+        st = 'type="stat"' in a
+        v = cv_val(cv, row, int(c) if c is not None else col, is_unit)
+        if v is None and st:
+            return ""
+        t = fmt(v, pct)
+        if st:
+            t = "+" + t + " " + icon_lbl(attr_get(a, "icon"))
+        return t
+
+    def attribute(m):
+        a = m.group(1)
+        v = (attr or {}).get(attr_get(a, "attributeID"))
+        if not v:
+            fb = attr_get(a, "fallbackRow")
+            f = cv_val(cv, fb, None, is_unit) if fb else None
+            return fmt(f, 'format="percent"' in a) if f is not None else "?"
+        t = v[:3]
+        return nf(t[0]) if len(set(t)) == 1 else "/".join(nf(x) for x in t)
+
+    s = re.sub(r"<TFTCurveTable([^>]*)/>", curve, s)
+    s = re.sub(r"<TFTAttribute([^>]*)/>", attribute, s)
+    s = re.sub(r"\{[A-Za-z0-9_.]+\}", "", s)
+    s = re.sub(r"<img[^>]*/>", "", s)
+    s = s.replace("</>", "")
+    s = re.sub(r"</?[A-Za-z][^>]*>", "", s).replace("\r", "")
+    s = re.sub(r"\s*\([^()]*\?[^()]*\)", "", s)
+    s = "\n".join(l for l in s.split("\n") if not re.search(r":\s*\?", l) and l.strip() != "?")
+    s = s.replace(" ? ", " X ")
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    s = re.sub(r"[ \t]+", " ", s).replace(" .", ".")
+    return s.strip()
+
+
+def p100(d):
+    v = round(float("0." + d) * 1000) / 10
+    return nf(v)
+
+
+def fix_d(s):
+    if not s:
+        return s
+    s = s.replace(" ", " ").replace(" ", " ")
+    s = re.sub(r"\b0,(\d+) de dégâts en moins",
+               lambda m: str(round((1 - float("0." + m.group(1))) * 100)) + " % de dégâts en moins", s)
+    s = re.sub(r"\b1,(\d+) (de |d')?(PV max|dégâts d'attaque bonus|puissance supplémentaire|PV|"
+               r"dégâts d'attaque|puissance|vitesse d'attaque bonus|vitesse d'attaque)",
+               lambda m: p100(m.group(1)) + " % " + (m.group(2) or "de ") + m.group(3), s)
+    s = re.sub(r"\b0,(\d+) (de |d'|des )", lambda m: p100(m.group(1)) + " % " + m.group(2), s)
+    s = re.sub(r"\b0,(\d+)(?=\s*[,.;)]|\s*$| qui| en| sous| plus| supplémentaires| bonus)",
+               lambda m: p100(m.group(1)) + " %", s)
+    s = s.replace("? ", "").replace(" ?", " X")
+    return re.sub(r" +", " ", s.replace(" ,", ",")).strip()
+
+
+def fix_s(s):
+    if not s:
+        return s
+    s = s.replace(" ", " ").replace(" ", " ")
+    s = re.sub(r"\+1,(\d+) (vitesse d'attaque|amplification des dégâts)",
+               lambda m: "+" + p100(m.group(1)) + " % " + m.group(2), s)
+    s = re.sub(r"\+0,(\d+) (puissance|dégâts d'attaque)",
+               lambda m: "+" + p100(m.group(1)) + " % " + m.group(2), s)
+    s = re.sub(r"\+[0-9,]+(?= \+|$)", "", s).replace("?", "")
+    return re.sub(r" +", " ", s).strip()
+
+
+def build_td(L):
+    U, T, I = {}, {}, {}
+    for u in L.get("units", []):
+        if not u.get("cost") or u["cost"] > 7 or not u.get("ability") or u.get("name") == "Golem":
+            continue
+        n = "Akali TD" if "TrueDamage" in u.get("apiName", "") else u["name"]
+        ul = ""
+        if u.get("unlock"):
+            ul = u["unlock"].get("manual_conditions") or " ".join(
+                c.get("text", "") for c in u["unlock"].get("conditions", []))
+        U[n] = {"c": u["cost"], "t": u.get("traits", []), "an": u["ability"].get("name", ""),
+                "ad": fix_d(res(u["ability"].get("desc"), u.get("curveValues"), u.get("attributeValues"), True)),
+                "ul": fix_d(res(ul, {}, {}, False))}
+    for t in L.get("traits", []):
+        cv = t.get("curveValues")
+        T[t["name"]] = {"d": fix_d(res(t.get("desc"), cv, {}, False, 1)),
+                        "b": [[e["minUnits"], fix_d(res(e["desc"], cv, {}, False))]
+                              for e in (t.get("effects") or []) if e.get("desc")],
+                        "ty": t.get("type")}
+    for i in L.get("items", []):
+        tg = i.get("tags") or []
+        k = ("comp" if "Component" in tg else "radiant" if "Radiant" in tg else "artifact" if "Artifact" in tg
+             else "emblem" if "Emblem" in tg else "craft" if "Item.Equippable.Item.Craftable" in tg
+             else "support" if "Item.Equippable.Item.Support" in tg else None)
+        if not k:
+            continue
+        I[i["name"]] = {"en": i.get("en_name"), "k": k,
+                        "d": fix_d(res(i.get("desc"), i.get("curveValues"), {}, False)),
+                        "s": fix_s(res(i.get("statLine"), i.get("curveValues"), {}, False))}
+    return {"U": U, "T": T, "I": I}
+
+
+# ---------------------------------------------------------------- compos
+def guess_name(api):
+    s = re.sub(r"^DA_(\d+_)?", "", api)
+    s = re.sub(r"\d+(_.*)?$", "", s)
+    return s
+
+
+def build_comps(L, cdata, cstats, min_games=1500):
+    unit_name = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"])
+                 for u in L.get("units", [])}
+    trait_name = {t["apiName"]: t["name"] for t in L.get("traits", [])}
+    item_name = {i["apiName"]: i["name"] for i in L.get("items", [])}
+    aug_name = {a["apiName"]: a["name"] for a in L.get("augments", [])}
+
+    def un(api):
+        n = unit_name.get(api) or guess_name(api)
+        return NAME_FIX.get(n, n)
+
+    stats = {r["cluster"]: r["places"] for r in cstats.get("results", []) if r.get("cluster")}
+    out = []
+    for cid, c in cdata["results"]["data"]["cluster_details"].items():
+        pl = stats.get(str(cid)) or stats.get(cid)
+        if not pl or len(pl) < 9 or pl[8] < min_games:
+            continue
+        tot = pl[8]
+        avg = sum((i + 1) * pl[i] for i in range(8)) / tot
+        top4 = sum(pl[:4]) / tot * 100
+        win = pl[0] / tot * 100
+        units_api = [u.strip() for u in (c.get("units_string") or "").split(",") if u.strip()]
+        units = [un(u) for u in units_api]
+        parts, carry_api = [], None
+        names = [x.strip() for x in (c.get("name_string") or "").split(",") if x.strip()] or \
+            [p.get("name", "") for p in c.get("name") or []]
+        for a in names:
+            if a in unit_name or a in units_api:
+                parts.append(un(a))
+                if a in units_api:
+                    carry_api = a
+            elif a in trait_name:
+                parts.append(trait_name[a])
+            elif a in aug_name:
+                parts.append(aug_name[a])
+            else:
+                parts.append(guess_name(a))
+        builds = c.get("builds") or []
+        build = next((b for b in builds if b.get("unit") == carry_api), None) if carry_api else None
+        if not build and builds:
+            build = builds[0]
+            carry_api = build.get("unit")
+        if not carry_api and units_api:
+            carry_api = units_api[0]
+        carry = un(carry_api) if carry_api else ""
+        items = [item_name.get(x, guess_name(x)) for x in (build or {}).get("buildName", [])][:3]
+        lev = c.get("levelling") or "Standard"
+        m = re.match(r"lvl\s*(\d)", lev, re.I)
+        style = "Reroll %s" % m.group(1) if m else lev
+        d = c.get("difficulty") or 0
+        diff = "Easy" if d < -0.1 else "Hard" if d > 0.15 else "Medium"
+        if carry and carry in units:
+            units = [carry] + [u for u in units if u != carry]
+        out.append([" ".join(parts) or carry, style, diff, round(avg, 2), round(top4, 2), round(win, 2),
+                    tot, carry, items, units])
+    out.sort(key=lambda r: r[3])
+    return out[:45]
+
+
+def build_pos(L, positions):
+    unit_name = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"])
+                 for u in L.get("units", [])}
+    by = {}
+    for p in positions.get("positions", []):
+        n = unit_name.get(p["unit"])
+        if not n:
+            continue
+        by.setdefault(n, {})[int(p["position"].replace("cell_", ""))] = p["count"]
+    out = {}
+    for n, cells in by.items():
+        tot = sum(cells.values()) or 1
+        lst = sorted(((c, round(k / tot, 3)) for c, k in cells.items()), key=lambda x: -x[1])
+        out[n] = [[c, p] for c, p in lst if p >= 0.01][:8]
+    return out
+
+
+def build_aug(augs, trait_name, tier_list):
+    """Augments : [nom, rarete (1/2/3), tier S-D, effet, types lies, icone, tags]."""
+    tier = {}
+    for label, ids in tier_list:
+        for i in ids:
+            tier.setdefault(i, label)
+    rar = {"Silver": 1, "Gold": 2, "Prismatic": 3}
+    out, seen = [], set()
+    for a in augs:
+        k = a.get("apiName") or a.get("k")
+        n = a.get("name") or a.get("n")
+        if not n or k not in tier or n in seen:
+            continue
+        seen.add(n)
+        d = res(a.get("desc") or a.get("d") or "", a.get("curveValues") or a.get("cv") or {}, {}, False)
+        d = re.sub(r"<[^>]+>", "", d).replace("\r", "").strip()
+        d = fix_d(re.sub(r"\n{3,}", "\n\n", d))
+        trs = [trait_name.get(t, t) for t in (a.get("associatedTraits") or a.get("t") or [])]
+        out.append([n, rar.get(a.get("rarity") or a.get("r"), 2), tier[k], d, trs,
+                    (a.get("icon") or a.get("i") or "").lower(), a.get("manual_tags") or a.get("tg") or []])
+    order = "SABCD"
+    out.sort(key=lambda x: (order.index(x[2]) if x[2] in order else 9, x[0]))
+    return out
+
+
+def build_trend(L_units, cdata, s1, s7):
+    """Tendance par compo : place moyenne sur 24 h vs 7 jours (+ = monte)."""
+    def stat(rows):
+        return {str(c): pl for c, pl in rows if pl and len(pl) >= 9 and pl[8]}
+    a, b = stat(s1), stat(s7)
+    t1 = sum(p[8] for p in a.values()) or 1
+    t7 = sum(p[8] for p in b.values()) or 1
+    out = []
+    for cid, c in cdata["results"]["data"]["cluster_details"].items():
+        p1, p7 = a.get(str(cid)), b.get(str(cid))
+        if not p1 or not p7 or p1[8] < 300:
+            continue
+        avg = lambda pl: sum((i + 1) * pl[i] for i in range(8)) / pl[8]
+        units = [L_units(u.strip()) for u in (c.get("units_string") or "").split(",") if u.strip()]
+        new = (p1[8] / t1) >= 1.8 * (p7[8] / t7)
+        out.append([units, round(avg(p7) - avg(p1), 2), 1 if new else 0])
+    return out
+
+
+COMPONENTS = {"BF Glaive", "Arc courbe", "Baguette trop grosse", "Larme de la déesse", "Cotte de mailles",
+              "Manteau de Négatron", "Ceinture du géant", "Gants d'entraînement", "Spatule", "Poêle à frire"}
+
+
+def build_rec(L, uip):
+    """Objets les plus joues par champion (MetaTFT)."""
+    item_name = {i["apiName"]: i["name"] for i in L.get("items", [])}
+    unit_name = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"]) for u in L.get("units", [])}
+    out = {}
+    for api, v in (uip.get("units") or {}).items():
+        n = unit_name.get(api)
+        if not n:
+            continue
+        names = [item_name.get(x.get("itemName")) for x in v.get("items", [])]
+        out[n] = [x for x in names if x and x not in COMPONENTS][:6]
+    return out
+
+
+# ---------------------------------------------------------------- point d'entree
+def patch_str(p):
+    if isinstance(p, dict):
+        return "%s%s" % (p.get("patch", ""), p.get("b_patch_version", ""))
+    return p or ""
+
+
+def get_all(force=False):
+    """Renvoie les donnees live (ou le cache si internet ne repond pas)."""
+    try:
+        if not force and os.path.exists(CACHE_FILE) and time.time() - os.path.getmtime(CACHE_FILE) < 3 * 3600:
+            with open(CACHE_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+            # cache d'une ancienne version (sans augments / tendances) : on retelecharge
+            if all(d.get("td", {}).get(k) for k in ("A", "TR", "R", "P")):
+                return d
+    except Exception:
+        pass
+    try:
+        L = fetch_json(LOOKUPS)
+        cdata = fetch_json(COMPS)
+        cstats = fetch_json(STATS)
+        try:
+            pos = build_pos(L, fetch_json(POSITIONS))
+        except Exception:
+            pos = {}
+        td = build_td(L)
+        td["P"] = pos
+        try:
+            td["R"] = build_rec(L, fetch_json(UNIT_ITEMS))
+        except Exception:
+            td["R"] = {}
+        trait_name = {t["apiName"]: t["name"] for t in L.get("traits", [])}
+        try:
+            tiers = fetch_json(AUG_TIERS)["content"]["content"]["tierList"]
+            td["A"] = build_aug(L.get("augments", []), trait_name,
+                                [[x["label"], [c["id"] for c in x["content"]]] for x in tiers])
+        except Exception:
+            td["A"] = []
+        try:
+            unit_name = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"])
+                         for u in L.get("units", [])}
+            un = lambda api: NAME_FIX.get(unit_name.get(api) or guess_name(api), unit_name.get(api) or guess_name(api))
+            def rows(days):
+                j = fetch_json(STATS.replace("days=3", "days=%d" % days))
+                return [[r["cluster"], r["places"]] for r in j.get("results", []) if r.get("cluster")]
+            td["TR"] = build_trend(un, cdata, rows(1), rows(7))
+        except Exception:
+            td["TR"] = []
+        meta = L.get("_metadata", {})
+        data = {"ok": True,
+                "meta": {"set": "Set 19 · Prismatic Tour", "patch": patch_str(cstats.get("resolved_patch")) or meta.get("patch", ""),
+                         "updated": time.strftime("%Y-%m-%d"), "source": "MetaTFT (Platine+, 3 jours)",
+                         "comps": build_comps(L, cdata, cstats)},
+                "td": td}
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return data
+    except Exception as e:
+        try:
+            with open(CACHE_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+                d["offline"] = True
+                return d
+        except Exception:
+            return {"ok": False, "error": str(e)}
+
+
+# ================================================================ API Riot (Mes parties)
+RIOT_REGION = {"EUW1": "europe", "EUN1": "europe", "TR1": "europe", "RU": "europe", "ME1": "europe",
+               "NA1": "americas", "BR1": "americas", "LA1": "americas", "LA2": "americas", "OC1": "sea",
+               "KR": "asia", "JP1": "asia", "SG2": "sea", "TW2": "sea", "VN2": "sea"}
+_LOOK = {}
+
+
+def _lookups():
+    if not _LOOK.get("L"):
+        _LOOK["L"] = fetch_json(LOOKUPS)
+    return _LOOK["L"]
+
+
+def _riot(url, key):
+    import urllib.error
+    req = urllib.request.Request(url, headers={"X-Riot-Token": key.strip(), "User-Agent": "TFTCoach/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        msg = {400: "Riot ID mal écrit (format : Nom#TAG).",
+               401: "Clé API manquante ou invalide.",
+               403: "Clé API refusée : elle a sans doute expiré (une clé de développement dure 24 h). "
+                    "Génère-en une nouvelle sur developer.riotgames.com.",
+               404: "Introuvable : vérifie ton Riot ID et ta région.",
+               429: "Trop de requêtes d'un coup : attends 2 minutes et réessaie."}.get(e.code)
+        raise RuntimeError(msg or "Erreur Riot (%s)." % e.code)
+
+
+def riot_import(key, riot_id, platform="EUW1", count=20):
+    """Dernieres parties TFT du joueur : place, unites, augments, niveau."""
+    import urllib.parse
+    if not key or "#" not in (riot_id or ""):
+        return {"ok": False, "error": "Renseigne ta clé API et ton Riot ID (Nom#TAG)."}
+    try:
+        reg = RIOT_REGION.get(platform, "europe")
+        name, tag = riot_id.split("#", 1)
+        acc = _riot("https://%s.api.riotgames.com/riot/account/v1/accounts/by-riot-id/%s/%s"
+                    % (reg, urllib.parse.quote(name.strip()), urllib.parse.quote(tag.strip())), key)
+        puuid = acc["puuid"]
+        ids = _riot("https://%s.api.riotgames.com/tft/match/v1/matches/by-puuid/%s/ids?count=%d"
+                    % (reg, puuid, max(1, min(int(count), 40))), key)
+        try:
+            L = _lookups()
+            un = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"]) for u in L.get("units", [])}
+            an = {a["apiName"]: a["name"] for a in L.get("augments", [])}
+        except Exception:
+            un, an = {}, {}
+        games = []
+        for mid in ids:
+            m = _riot("https://%s.api.riotgames.com/tft/match/v1/matches/%s" % (reg, mid), key)
+            info = m.get("info", {})
+            me = next((p for p in info.get("participants", []) if p.get("puuid") == puuid), None)
+            if not me:
+                continue
+            mode = info.get("tft_game_type") or "standard"
+            units = []
+            for u in me.get("units", []):
+                n = un.get(u.get("character_id")) or guess_name(u.get("character_id", ""))
+                units.append([NAME_FIX.get(n, n), u.get("tier", 1)])
+            games.append({"id": mid, "t": int(info.get("game_datetime") or 0), "p": int(me.get("placement") or 8),
+                          "mode": mode, "queue": info.get("queue_id"), "lvl": me.get("level"),
+                          "units": units, "aug": [an.get(a, guess_name(a)) for a in me.get("augments", [])]})
+            time.sleep(0.06)
+        return {"ok": True, "games": games, "name": acc.get("gameName", name)}
+    except Exception as e:
+        return {"ok": False, "error": str(e) or "Connexion impossible."}
+
+
+# ================================================================ mises a jour (GitHub)
+UPDATE_BASE = "https://raw.githubusercontent.com/BRFWasim/tftcoach/HEAD/"
+UPDATABLE = ("app/", "tftlive.py", "LISEZMOI.txt", "main.py", "build.bat", "creer_raccourci.bat",
+             "lancer_sans_exe.bat", "icon.ico")
+
+
+def app_root():
+    import sys
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def local_version():
+    try:
+        with open(os.path.join(app_root(), "version.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"version": "0"}
+
+
+def _sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(65536), b""):
+                h.update(b)
+        return h.hexdigest()
+    except Exception:
+        return ""
+
+
+def _get(url, timeout=30):
+    req = urllib.request.Request(url + ("&" if "?" in url else "?") + "t=%d" % time.time(),
+                                 headers={"User-Agent": "TFTCoach/1.0", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def check_update():
+    loc = local_version().get("version", "0")
+    try:
+        rem = json.loads(_get(UPDATE_BASE + "version.json").decode("utf-8"))
+    except Exception:
+        return {"local": loc, "available": False, "error": "Impossible de joindre GitHub (pas d'internet ?)."}
+    rv = str(rem.get("version", "0"))
+    return {"local": loc, "remote": rv, "available": rv > loc, "notes": rem.get("notes", "")}
+
+
+def do_update():
+    import urllib.parse
+    try:
+        raw = _get(UPDATE_BASE + "version.json")
+        rem = json.loads(raw.decode("utf-8"))
+        root, n = app_root(), 0
+        for rel, sha in (rem.get("files") or {}).items():
+            rel = rel.replace("\\", "/")
+            if rel.startswith("/") or ".." in rel or not rel.startswith(UPDATABLE):
+                continue
+            dest = os.path.join(root, *rel.split("/"))
+            if _sha(dest) == sha:
+                continue
+            data = _get(UPDATE_BASE + urllib.parse.quote(rel))
+            import hashlib
+            if hashlib.sha256(data).hexdigest() != sha:
+                return {"ok": False, "error": "Fichier abîmé pendant le téléchargement (%s). Réessaie." % rel}
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            tmp = dest + ".new"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, dest)
+            n += 1
+        with open(os.path.join(root, "version.json"), "wb") as f:
+            f.write(raw)
+        try:
+            os.remove(CACHE_FILE)
+        except Exception:
+            pass
+        return {"ok": True, "n": n, "version": rem.get("version")}
+    except Exception as e:
+        return {"ok": False, "error": "Mise à jour impossible : %s" % e}
+
+
+# ================================================================ fenetres (.exe)
+def run(webview, index_path):
+    """Lance l'appli : fenetre principale + overlay en jeu (Ctrl+Maj+O)."""
+    import threading
+    import webbrowser
+    state = {"ov": None, "shown": False}
+
+    class Api:
+        def whoami(self):
+            return "main"
+
+        def get_live(self):
+            return get_all()
+
+        def refresh(self):
+            return get_all(force=True)
+
+        def riot_import(self, key, riot_id, platform="EUW1", count=20):
+            return riot_import(key, riot_id, platform, count)
+
+        def open_url(self, url):
+            if str(url).startswith("https://"):
+                webbrowser.open(url)
+            return True
+
+        def toggle_overlay(self):
+            toggle()
+            return state["shown"]
+
+        def check_update(self):
+            return check_update()
+
+        def do_update(self):
+            return do_update()
+
+        def restart(self):
+            import subprocess
+            import sys
+            try:
+                args = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(app_root(), "main.py")]
+                subprocess.Popen(args, cwd=app_root())
+            finally:
+                os._exit(0)
+
+    class OvApi(Api):
+        def whoami(self):
+            return "overlay"
+
+        def ov_mini(self, mini):
+            ov = state["ov"]
+            if ov is not None:
+                try:
+                    ov.resize(400, 470 if mini else 760)
+                except Exception:
+                    pass
+            return True
+
+        def ov_opacity(self, a):
+            # vraie transparence de la fenetre (Windows)
+            try:
+                import ctypes
+                u = ctypes.windll.user32
+                hwnd = u.FindWindowW(None, "TFT Coach · overlay")
+                if hwnd:
+                    st = u.GetWindowLongW(hwnd, -20)
+                    u.SetWindowLongW(hwnd, -20, st | 0x80000)
+                    u.SetLayeredWindowAttributes(hwnd, 0, max(60, min(255, int(float(a) * 255))), 2)
+            except Exception:
+                pass
+            return True
+
+    def toggle():
+        ov = state["ov"]
+        if ov is None:
+            w = webview.create_window("TFT Coach · overlay", url=index_path, js_api=OvApi(), width=400, height=720,
+                                      x=40, y=80, on_top=True, resizable=True, background_color="#12141c")
+
+            def closed():
+                state["ov"] = None
+                state["shown"] = False
+            try:
+                w.events.closed += closed
+            except Exception:
+                pass
+            state["ov"], state["shown"] = w, True
+        elif state["shown"]:
+            ov.hide()
+            state["shown"] = False
+        else:
+            ov.show()
+            state["shown"] = True
+
+    def hotkey():
+        # raccourci global Windows : Ctrl + Maj + O (meme pendant la partie)
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            if not user32.RegisterHotKey(None, 1, 0x0002 | 0x0004 | 0x4000, ord("O")):
+                return
+            msg = wintypes.MSG()
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+                if msg.message == 0x0312:
+                    try:
+                        toggle()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    storage = os.path.join(CACHE_DIR, "webview")
+    os.makedirs(storage, exist_ok=True)
+    webview.create_window("TFT Coach", url=index_path, js_api=Api(), width=1440, height=920,
+                          min_size=(1000, 680), background_color="#12141c")
+    if os.name == "nt":
+        threading.Thread(target=hotkey, daemon=True).start()
+    # private_mode=False + storage_path : tes parties et boards restent sauvegardes
+    webview.start(private_mode=False, storage_path=storage, http_server=True)

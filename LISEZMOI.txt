@@ -1,0 +1,31 @@
+TFT Coach - version PC (.exe)
+=============================
+
+Créer le .exe (une seule fois) :
+1. Installe Python 3.11+ depuis python.org (coche "Add python.exe to PATH").
+2. Double-clique sur build.bat et attends la fin (2-3 minutes).
+3. TFTCoach.exe apparaît dans ce dossier. Lance-le.
+
+Ce que fait le .exe :
+- À chaque lancement, il récupère sur MetaTFT : les compos (Platine+, 3 derniers jours),
+  les compétences des champions, les effets des objets et les placements sur le board.
+- Sans internet, il reprend les dernières données gardées.
+- Tes parties notées et tes boards sont gardés sur ton PC.
+- Overlay en jeu : Ctrl + Maj + O (ou le bouton Overlay). Mets TFT en plein écran fenêtré.
+- Import de tes parties (onglet Paramètres) avec ta clé API Riot gratuite :
+  https://developer.riotgames.com/ (la clé de développement expire au bout de 24 h).
+
+Ce qui ne marche que dans la version Claude (claude.ai) :
+- Le duo en direct avec tes potes.
+- La synchro de tes parties entre ton PC et ton téléphone.
+
+Mises à jour :
+- L'appli vérifie toute seule au lancement s'il y a une nouvelle version (sur GitHub :
+  github.com/BRFWasim/tftcoach). Si oui, un bouton vert « Mise à jour dispo » apparaît en haut :
+  clique, puis « Relancer l'appli ». Aussi dans Paramètres > Mises à jour.
+- build.bat n'est à relancer que si Claude te le demande.
+
+Pour partager à un ami :
+- Envoie-lui ce dossier compressé (sans les dossiers build et dist). Il lance TFTCoach.exe.
+- Si Windows affiche « Windows a protégé votre PC » : Informations complémentaires > Exécuter quand même.
+- Ensuite il reçoit les mises à jour tout seul.

@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TFT Coach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: coach de jeu Boriiaz, net, lisible d'un coup d'œil sur un 2e écran
+   IDEA: un panneau de contrôle néon, de la même famille que les outils Boriiaz (overlays, BoriiazClip)
+   PICTURE: l'outil lui-même — sélecteur de board + compos classées en grand
+   COLOUR/TYPE: nuit #06050e, halos violet/cyan, néon cyan #00eaff + magenta #ff2bd6 ; Orbitron + Rajdhani + JetBrains Mono
+   LAYOUT: barre d'onglets, colonne outil à gauche, résultats à droite ; empilé sous 900px */
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#06050e;--card:#100d22;--card2:#0c0a1a;--line:rgba(139,146,190,.2);--ink:#eef1fb;--mut:#8a90ad;--acc:#ff2bd6;--cy:#00eaff;--vi:#8b5cff;--gold:#ffb800;--ok:#00ffa3;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1100px 620px at 10% -8%,rgba(139,92,255,.22),transparent 62%),radial-gradient(900px 520px at 94% 3%,rgba(0,234,255,.13),transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:17px/1.45 Rajdhani,'Segoe UI',system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:Orbitron,sans-serif;margin:0;line-height:1.08;text-wrap:balance;color:#fff;letter-spacing:.01em}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;padding:24px max(4vw,16px) 16px;border-bottom:1px solid var(--line);position:relative}
+.top::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;background:linear-gradient(90deg,var(--cy),var(--vi) 50%,var(--acc));box-shadow:0 0 14px rgba(0,234,255,.5)}
+.kick{font-family:var(--mono);font-size:12px;color:var(--cy);margin:0 0 8px}
+.top h1{font-size:clamp(30px,3.6vw,44px);font-weight:900;text-shadow:0 0 22px rgba(0,234,255,.35)}
+.top h1 em{font-style:normal;color:var(--acc);text-shadow:0 0 22px rgba(255,43,214,.5)}
+.meta{color:var(--mut);font-size:15px;margin-top:6px}
+.meta b{color:var(--cy);font-weight:600}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--card);font:600 16px Rajdhani,sans-serif;letter-spacing:.03em;transition:border-color .15s,box-shadow .15s}
+.tabs button:hover{border-color:rgba(0,234,255,.55)}
+.tabs button[aria-selected=true]{border-color:var(--cy);color:#fff;background:rgba(0,234,255,.12);box-shadow:0 0 16px rgba(0,234,255,.35),inset 0 0 12px rgba(0,234,255,.12)}
+#inst{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--acc);background:rgba(255,43,214,.1);color:#fff;font-weight:700;box-shadow:0 0 14px rgba(255,43,214,.35)}
+</style>
+<header class="top">
+  <div>
+    <p class="kick">// Boriiaz · outil TFT</p>
+    <h1>TFT <em>Coach</em></h1>
+    <div class="meta" id="meta">Set 19 · Prismatic Tour · chargement…</div>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="pivot" aria-selected="true">Quelle compo ?</button>
+    <button role="tab" data-t="tier" aria-selected="false">Tier list</button>
+    <button role="tab" data-t="build" aria-selected="false">Mon board</button>
+    <button role="tab" data-t="duo" aria-selected="false">Double Up</button>
+    <button role="tab" data-t="items" aria-selected="false">Objets</button>
+    <button role="tab" data-t="eco" aria-selected="false">Éco</button>
+    <button role="tab" data-t="log" aria-selected="false">Mes parties</button>
+    <button role="tab" data-t="aug" aria-selected="false">Augments</button>
+    <button role="tab" data-t="tips" aria-selected="false">Conseils</button>
+    <button role="tab" data-t="set" aria-selected="false">Paramètres</button>
+    <button id="inst" hidden>Installer sur PC</button>
+    <button id="ovBtn" class="ovb" title="Overlay en jeu (Ctrl+Maj+O)">Overlay</button>
+    <button id="updBtn" class="updb" hidden>Mise à jour dispo</button>
+  </div>
+</header>
+
+<style>
+main{padding:20px max(4vw,16px) 48px;max-width:1400px;margin:auto}
+.view[hidden]{display:none}
+.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:20px;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+@media(min-width:901px){.side{position:sticky;top:16px}}
+.panel h2{font-size:18px;margin-bottom:6px}
+.hint{color:var(--mut);font-size:16px;margin:0 0 14px}
+.srch{position:relative}
+.srch input{width:100%;min-height:50px;padding:0 14px;border-radius:6px;border:1px solid rgba(0,234,255,.35);background:#07061a;font:600 18px Rajdhani,sans-serif;color:#fff}
+.srch input:focus{outline:0;border-color:var(--cy);box-shadow:0 0 0 3px rgba(0,234,255,.18),0 0 18px rgba(0,234,255,.3)}
+.srch input::placeholder{color:#5e6488}
+.sug{position:absolute;inset-inline:0;top:54px;z-index:5;background:#0e0b20;border:1px solid rgba(0,234,255,.4);border-radius:6px;max-height:340px;overflow:auto;box-shadow:0 14px 34px rgba(0,0,0,.6),0 0 18px rgba(0,234,255,.15)}
+.sug button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 14px;border:0;background:none;text-align:start;font:600 17px Rajdhani,sans-serif}
+.sug button:hover,.sug button.on{background:rgba(0,234,255,.12)}
+.sug small{font-family:var(--mono);font-size:11px;color:var(--mut)}
+.picked{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px;min-height:36px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:4px;font-size:15px;font-weight:600;border:1px solid var(--line);background:rgba(255,255,255,.03);white-space:nowrap}
+.chip.u{border-color:rgba(0,234,255,.5);color:#cdf8ff}
+.chip.i{border-color:rgba(255,43,214,.5);color:#ffd3f5}
+.chip button{border:0;background:none;padding:0 0 0 2px;font-size:18px;line-height:1;color:var(--mut)}
+.chip button:hover{color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.ghost{min-height:42px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:none;font:600 15px Rajdhani,sans-serif}
+.ghost:hover{border-color:var(--acc)}
+.empty{color:var(--mut);padding:30px 10px;text-align:center}
+</style>
+<main>
+<section class="view" id="v-pivot">
+  <div class="grid">
+    <div class="panel side">
+      <h2>Ce que j'ai</h2>
+      <p class="hint">Clique dans la case pour choisir tes champions, composants et objets en image, ou tape leur nom. Les compos se classent en direct.</p>
+      <div class="srch">
+        <input id="q" placeholder="Ex : Ashe, Lame d'infini…" autocomplete="off" aria-label="Ajouter une unité ou un objet">
+        <div class="sug" id="sug" hidden></div>
+      </div>
+      <div class="pickpan" id="pickPan" hidden>
+        <div class="seg" id="ppTabs"><button data-pt="u" aria-pressed="true">Champions</button><button data-pt="c" aria-pressed="false">Composants</button><button data-pt="i" aria-pressed="false">Objets</button></div>
+        <div class="ppgrid" id="ppGrid"></div>
+      </div>
+      <div class="picked" id="picked"></div>
+      <div class="row"><button class="ghost" id="clr">Tout effacer</button></div>
+    </div>
+    <div id="matches"></div>
+  </div>
+</section>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex-wrap:wrap}
+.seg button{min-height:44px;padding:0 14px;border:0;background:var(--card);font:600 15px Rajdhani,sans-serif}
+.seg button[aria-pressed=true]{background:rgba(0,234,255,.14);color:#fff;box-shadow:inset 0 -2px 0 var(--cy)}
+select{min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);padding:0 10px;font:600 16px Rajdhani,sans-serif}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+@media(max-width:420px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:12px;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:rgba(0,234,255,.45);box-shadow:0 0 22px rgba(0,234,255,.12)}
+.ch{display:flex;gap:12px;align-items:center}
+.tier{flex:none;width:46px;height:46px;border-radius:6px;display:grid;place-items:center;font:900 22px Orbitron,sans-serif;color:#fff;border:1px solid}
+.tS{color:#06050e;background:linear-gradient(135deg,var(--cy),var(--vi) 55%,var(--acc));border-color:transparent;box-shadow:0 0 18px rgba(139,92,255,.6)}
+.tA{color:var(--acc);border-color:var(--acc);background:rgba(255,43,214,.1);text-shadow:0 0 10px rgba(255,43,214,.7)}
+.tB{color:var(--cy);border-color:var(--cy);background:rgba(0,234,255,.08);text-shadow:0 0 10px rgba(0,234,255,.6)}
+.tC{color:var(--mut);border-color:var(--line)}
+.ch h3{font-size:16px}
+.tag{font-family:var(--mono);color:var(--mut);font-size:12px;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
+.stats div{background:#07061a;border:1px solid var(--line);border-radius:6px;padding:6px 4px}
+.stats b{display:block;font:700 18px Orbitron,sans-serif;color:#fff;white-space:nowrap}
+.stats span{font-size:14px;color:var(--mut)}
+.lbl{font-family:var(--mono);font-size:11px;color:var(--cy);margin-bottom:6px}
+.units{display:flex;flex-wrap:wrap;gap:6px}
+.units .chip{font-weight:600}
+.chip .av{width:22px;height:22px;border-radius:3px;object-fit:cover;margin:-2px 0 -2px -5px}
+.pal button{display:inline-flex;align-items:center;gap:6px}
+.pal .av{width:24px;height:24px;border-radius:3px;object-fit:cover}
+.chip .ii{width:22px;height:22px;border-radius:3px;margin:-2px 0 -2px -5px}
+.ci{width:28px;height:28px;border-radius:4px;flex:none;vertical-align:middle;margin-right:6px}
+.ci2{width:40px;height:40px;border-radius:5px;flex:none}
+.crh{display:flex;gap:12px;align-items:center}
+.si{display:block;width:30px;height:30px;border-radius:4px;margin:0 auto 4px}
+.hex .it .bi{width:calc(var(--hx)*.2);height:calc(var(--hx)*.2);border-radius:2px;border:1px solid rgba(0,0,0,.6)}
+.chip.uc{padding:4px 9px 4px 11px;border-left-width:3px}
+.chip .st{font-style:normal;font-size:12px;letter-spacing:-1px;color:var(--gold);text-shadow:0 0 6px rgba(255,184,0,.6)}
+.chip .st.s3{color:#ffe066;font-size:13px}
+.k1{border-color:#9aa0b8!important}.k2{border-color:#22d37f!important}.k3{border-color:#2aa8ff!important}.k4{border-color:#c25bff!important}.k5{border-color:#ffb800!important}.k7{border-color:#ff2bd6!important}
+.bview{justify-self:start;min-height:40px;font-size:15px}
+.chip.hit{background:rgba(0,255,163,.14);border-color:var(--ok);color:#fff;box-shadow:0 0 10px rgba(0,255,163,.35)}
+.miss{font-size:16px;color:var(--mut)}
+.miss b{color:var(--gold)}
+.score{margin-inline-start:auto;text-align:end;font-size:14px;color:var(--mut)}
+.score b{display:block;font:900 22px Orbitron,sans-serif;color:var(--ok);text-shadow:0 0 12px rgba(0,255,163,.6)}
+.mh{display:flex;justify-content:space-between;align-items:end;margin:0 0 14px;gap:10px;flex-wrap:wrap}
+.mh h2{font-size:clamp(18px,2vw,24px)}
+</style>
+<section class="view" id="v-tier" hidden>
+  <div class="filters">
+    <div class="seg" id="fStyle">
+      <button aria-pressed="true" data-v="">Toutes</button><button aria-pressed="false" data-v="fast">Fast 8/9</button><button aria-pressed="false" data-v="reroll">Reroll</button>
+    </div>
+    <div class="seg" id="fDiff">
+      <button aria-pressed="true" data-v="">Toute difficulté</button><button aria-pressed="false" data-v="Easy">Facile</button><button aria-pressed="false" data-v="Medium">Moyen</button><button aria-pressed="false" data-v="Hard">Dur</button>
+    </div>
+    <select id="sort" aria-label="Trier par">
+      <option value="avg">Trier : place moyenne</option><option value="top4">Trier : top 4 %</option><option value="win">Trier : victoire %</option><option value="games">Trier : popularité</option>
+    </select>
+  </div>
+  <div class="cards" id="tierList"></div>
+</section>
+
+<style>
+.logg{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.logg{grid-template-columns:minmax(0,1fr)}}
+.places{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.places button{min-height:58px;border-radius:6px;border:1px solid var(--line);background:#07061a;font:900 22px Orbitron,sans-serif;color:var(--mut);transition:box-shadow .15s,border-color .15s}
+.places button:nth-child(-n+4){border-color:rgba(0,255,163,.5);color:var(--ok)}
+.places button:first-child{background:linear-gradient(135deg,var(--cy),var(--vi) 55%,var(--acc));color:#06050e;border:0}
+.places button:hover{box-shadow:0 0 16px rgba(0,234,255,.4);border-color:var(--cy)}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.big div{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:14px}
+.big b{display:block;font:900 clamp(24px,3vw,34px) Orbitron,sans-serif;color:#fff;text-shadow:0 0 16px rgba(0,234,255,.35)}
+.big span{color:var(--mut);font-size:15px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{padding:10px 12px;text-align:start;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:11px;color:var(--cy);font-weight:500}
+td.n,th.r{text-align:end;white-space:nowrap}
+.best{font-family:var(--mono);font-size:11px;color:var(--gold);border:1px solid var(--gold);border-radius:4px;padding:1px 6px;margin-left:6px}
+.x{border:0;background:none;color:var(--mut);min-width:36px;min-height:36px}
+#saveNote{font-size:13px;color:var(--mut);margin-top:10px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em}.stack td:empty{display:none}}
+</style>
+<section class="view" id="v-log" hidden>
+  <div class="logg">
+    <div class="panel">
+      <h2>Fin de partie</h2>
+      <p class="hint">Choisis ta compo puis clique ta place. 10 secondes. Sur PC, tu peux aussi <a href="#" id="toRiot">importer tes parties automatiquement</a>.</p>
+      <select id="lgComp" style="width:100%" aria-label="Compo jouée"></select>
+      <div class="places" id="places"></div>
+      <div id="saveNote">Sauvegarde…</div>
+    </div>
+    <div>
+      <div class="big" id="kpi"></div>
+      <h2 style="font-size:20px;margin:0 0 10px">Par compo</h2>
+      <table class="stack"><thead><tr><th>Compo</th><th class="r">Parties</th><th class="r">Place moy.</th><th class="r">Top 4</th></tr></thead><tbody id="byComp"></tbody></table>
+      <h2 style="font-size:20px;margin:22px 0 10px">Dernières parties</h2>
+      <table class="stack"><thead><tr><th>Date</th><th>Compo</th><th class="r">Place</th><th></th></tr></thead><tbody id="hist"></tbody></table>
+    </div>
+  </div>
+</section>
+
+<style>
+.duo{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:stretch;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:14px}
+.duo+.duo{margin-top:12px}
+.duo .side2{display:grid;gap:8px;align-content:start}
+.duo .mid{display:grid;place-items:center;text-align:center;font-size:14px;color:var(--mut);min-width:96px}
+.duo .mid b{display:block;font:900 26px Orbitron,sans-serif;color:var(--gold);text-shadow:0 0 14px rgba(255,184,0,.45)}
+.duo h3{font-size:15px;display:flex;gap:8px;align-items:center}
+.duo .tier{width:32px;height:32px;font-size:15px}
+.clash{grid-column:1/-1;font-size:15px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px}
+.clash b{color:var(--ok)}.clash b.bad{color:var(--gold)}
+@media(max-width:700px){.duo{grid-template-columns:minmax(0,1fr)}.duo .mid{grid-row:2;padding:4px 0}}
+.dtips{margin:0;padding-left:20px}.dtips li{margin:6px 0}
+.live{margin-bottom:22px;border-color:rgba(0,234,255,.35)}
+.liverow{display:flex;flex-wrap:wrap;gap:8px}
+.liverow input{flex:1 1 150px;min-height:44px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:#07061a;font:600 17px Rajdhani,sans-serif;color:#fff}
+.liverow input:focus{outline:0;border-color:var(--cy)}
+.btnc{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--cy);background:rgba(0,234,255,.14);color:#fff;font:700 16px Rajdhani,sans-serif;box-shadow:0 0 14px rgba(0,234,255,.3)}
+.mate{margin-top:14px;display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.mate h3{font-size:15px}
+.mate .tag b{color:var(--acc)}
+#liveState.on{color:var(--ok)}
+.warn{color:var(--gold);font-size:15px;margin-top:10px}
+</style>
+
+<style>
+.bld{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) minmax(0,280px);gap:18px;align-items:start}
+@media(max-width:1150px){.bld{grid-template-columns:minmax(0,300px) minmax(0,1fr)}.bld .ed{grid-column:1/-1}}
+@media(max-width:760px){.bld{grid-template-columns:minmax(0,1fr)}}
+.pal{display:flex;flex-wrap:wrap;gap:6px;max-height:520px;overflow:auto;margin-top:10px;padding-right:4px}
+.pal button{border:1px solid var(--line);border-left:3px solid var(--kc);background:#07061a;border-radius:4px;padding:5px 9px;font:600 15px Rajdhani,sans-serif;min-height:36px}
+.pal button.on{background:rgba(0,234,255,.18);color:#fff;box-shadow:0 0 10px rgba(0,234,255,.4)}
+.costs{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px}
+.costs button{min-width:40px;min-height:36px;border-radius:4px;border:1px solid var(--line);background:none;font:700 14px Orbitron,sans-serif}
+.costs button[aria-pressed=true]{border-color:var(--cy);background:rgba(0,234,255,.14)}
+.bwrap{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:16px}
+#myBoard{--hx:clamp(38px,6.6vw,80px)}
+@media(max-width:760px){#myBoard{--hx:clamp(38px,11.5vw,80px)}}
+.sbtn{display:flex;gap:6px}.sbtn button{flex:1;min-height:44px;border-radius:6px;border:1px solid var(--line);background:#07061a;font:900 16px Orbitron,sans-serif;color:var(--gold)}
+.sbtn button[aria-pressed=true]{border-color:var(--gold);background:rgba(255,184,0,.14);box-shadow:0 0 12px rgba(255,184,0,.3)}
+.ed select,.ed input{width:100%;min-height:44px;border-radius:6px;border:1px solid var(--line);background:#07061a;padding:0 10px;font:600 16px Rajdhani,sans-serif;color:#fff;margin-top:6px}
+.saved{display:grid;gap:6px;margin-top:10px}
+.saved div{display:flex;gap:6px;align-items:center}
+.saved button.ld{flex:1;text-align:start;min-height:40px;border-radius:6px;border:1px solid var(--line);background:#07061a;padding:0 10px;font:600 15px Rajdhani,sans-serif}
+.cnt{font-family:var(--mono);font-size:12px;color:var(--mut)}
+</style>
+<section class="view" id="v-build" hidden>
+  <div class="bld">
+    <div class="panel">
+      <h2>Champions</h2>
+      <p class="hint" style="margin:0">Fais glisser un champion sur le plateau, ou clique-le puis clique une case. Passe la souris dessus pour voir sa compétence.</p>
+      <div class="srch" style="margin-top:10px"><input id="palQ" placeholder="Chercher un champion…" autocomplete="off" aria-label="Chercher un champion"></div>
+      <div class="costs" id="palCost"><button aria-pressed="true" data-v="0">Tous</button><button aria-pressed="false" data-v="1">1</button><button aria-pressed="false" data-v="2">2</button><button aria-pressed="false" data-v="3">3</button><button aria-pressed="false" data-v="4">4</button><button aria-pressed="false" data-v="5">5</button><button aria-pressed="false" data-v="7">7</button></div>
+      <div class="pal" id="pal"></div>
+    </div>
+    <div class="bwrap">
+      <div class="mh" style="margin-bottom:0"><h2 id="bName">Mon board</h2><span class="cnt" id="bCount">0 unité</span></div>
+      <div class="side3" style="margin-top:8px"><span>Côté ennemi ↑</span><span>Rang du fond ↓</span></div>
+      <div class="board" id="myBoard"></div>
+      <div class="row"><button class="ghost" id="bClear">Vider le plateau</button></div>
+    </div>
+    <div class="panel ed">
+      <h2>Types</h2>
+      <div id="mbTraits" class="trl"><p class="hint">Pose des champions pour voir les types actifs.</p></div>
+      <h2 id="edT" style="margin-top:20px">Unité</h2>
+      <div id="edBody"><p class="hint">Clique une unité posée pour régler ses étoiles et ses objets. Clique une case vide pour la déplacer.</p></div>
+      <h2 style="margin-top:22px">Mes boards</h2>
+      <input id="bSaveName" maxlength="30" placeholder="Nom du board (ex : Jhin du soir)" aria-label="Nom du board">
+      <button class="btnc" id="bSave" style="width:100%;margin-top:8px">Sauvegarder</button>
+      <div class="saved" id="savedList"></div>
+    </div>
+  </div>
+</section>
+<section class="view" id="v-duo" hidden>
+  <div class="grid">
+    <div class="panel side">
+      <h2>Notre duo</h2>
+      <p class="hint">Choisis ta compo (ou laisse vide) : je te sors les partenaires qui se marchent le moins dessus.</p>
+      <select id="duoMine" style="width:100%" aria-label="Ma compo"></select>
+      <div class="seg" id="duoFilter" style="margin-top:10px">
+        <button aria-pressed="true" data-v="">Tout</button><button aria-pressed="false" data-v="easy">Au moins 1 facile</button>
+      </div>
+      <h2 style="margin-top:20px">Règles du Double Up</h2>
+      <ul class="dtips hint" style="color:#d6dcef">
+        <li>Une seule barre de PV pour vous deux : jouez pour le top 2 du lobby, pas pour vous.</li>
+        <li>Partagez les unités : envoyez à votre pote les copies qui l'aident à passer 2★ ou 3★.</li>
+        <li>Évitez deux carrys qui veulent les mêmes composants : regardez « Composants disputés », plus c'est bas, mieux c'est.</li>
+        <li>Un des deux peut tank l'éco (série de défaites) pendant que l'autre tient le board.</li>
+        <li>Parlez de vos objets avant le premier carrousel.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="panel live" id="live">
+        <div class="mh" style="margin-bottom:8px"><h2>Duo en direct</h2><span class="tag" id="liveState">hors ligne</span></div>
+        <p class="hint" style="margin-bottom:10px">Ton pote et toi entrez le même code : chacun voit la compo, les unités et les objets de l'autre (onglet « Quelle compo ? ») en temps réel.</p>
+        <div class="liverow">
+          <input id="nick" maxlength="20" placeholder="Ton pseudo" aria-label="Ton pseudo">
+          <input id="code" maxlength="12" placeholder="Code du salon" aria-label="Code du salon">
+          <button class="ghost" id="mkCode">Nouveau code</button>
+          <button class="btnc" id="joinBtn">Rejoindre</button>
+        </div>
+        <div id="liveBody"></div>
+      </div>
+      <div class="mh"><h2 id="duoTitle">Meilleurs duos</h2><span class="tag">Calculé depuis les compos classées</span></div>
+      <div id="duoList"></div>
+      <p class="note">Les stats Double Up du Set 19 ne sont pas encore publiées. Les duos sont calculés à partir des compos classées : force des deux compos, unités en commun et composants disputés.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.guide{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.guide{grid-template-columns:minmax(0,1fr)}.gnav{position:static!important;flex-direction:row!important;flex-wrap:wrap}}
+.gnav{position:sticky;top:16px;display:flex;flex-direction:column;gap:4px}
+.gnav a{display:block;padding:9px 12px;border-radius:6px;color:#cfd3e0;text-decoration:none;font-size:14px;background:#1c1f2b;border:1px solid var(--line)}
+.gnav a:hover{border-color:#4a5276;color:#fff}
+.gsec{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:16px;scroll-margin-top:16px}
+.gsec h2{font-size:19px;margin:0 0 4px}
+.gsec .gsub{color:var(--mut);font-size:13px;margin:0 0 14px}
+.gsec h3{font-size:15px;margin:16px 0 6px;color:#fff}
+.gsec ul{margin:0;padding-left:18px}.gsec li{margin:6px 0;color:#d6d9e3}.gsec li b{color:#fff}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 4px}
+.keys div{background:#161925;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.keys b{display:block;font-size:20px;color:#fff}.keys span{font-size:13px;color:var(--mut)}
+.stg{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.stg:first-of-type{border-top:0}
+.stg .lv{font-weight:700;color:#fff}.stg .lv small{display:block;color:var(--mut);font-weight:500;font-size:12px}
+@media(max-width:560px){.stg{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view" id="v-tips" hidden>
+  <div class="guide">
+    <nav class="gnav" aria-label="Sommaire du guide">
+      <a href="#g-base">Les bases</a><a href="#g-eco">Économie</a><a href="#g-stages">Stage par stage</a><a href="#g-place">Placement</a><a href="#g-items">Objets</a><a href="#g-mental">Mentalité</a>
+    </nav>
+    <div>
+      <section class="gsec" id="g-base"><h2>Les bases qui font gagner des LP</h2><p class="gsub">Si tu ne retiens que ça.</p><ul>
+        <li><b>Maîtrise 2 ou 3 compos</b> de la tier list plutôt que d'en forcer une seule à chaque partie.</li>
+        <li><b>Joue ce que le jeu te donne</b> : tes premiers objets et tes unités 2★ choisissent ta compo.</li>
+        <li><b>Un carry, trois objets complets</b> valent mieux que six objets éparpillés.</li>
+        <li><b>Top 4 = LP gagnés</b> : un top 4 sûr vaut mieux qu'un 8e en visant la 1re place.</li>
+        <li><b>Regarde les adversaires</b> avant chaque round important : qui joue ta compo, qui est fort.</li></ul></section>
+
+      <section class="gsec" id="g-eco"><h2>Économie</h2><p class="gsub">L'or, c'est ton XP et tes rolls de plus tard.</p>
+        <div class="keys"><div><b>+1 PO</b><span>par tranche de 10 PO gardées</span></div><div><b>50 PO</b><span>intérêts au maximum (+5)</span></div><div><b>2 PO</b><span>un refresh du shop</span></div><div><b>4 PO</b><span>4 XP achetés</span></div></div>
+        <ul>
+        <li><b>Monte vite à 50 PO</b>, puis dépense seulement ce qui dépasse.</li>
+        <li><b>Ne casse pas un palier</b> (39 → 29) sans raison : tu perds 1 PO d'intérêt à chaque round.</li>
+        <li><b>Séries</b> : gagner ou perdre plusieurs rounds d'affilée rapporte de l'or bonus. Choisis l'une ou l'autre, ne fais pas les deux.</li>
+        <li><b>Sous 40 PV</b>, l'économie passe après : roll pour stabiliser ton board.</li>
+        <li>L'onglet <b>Éco</b> te calcule tes intérêts et ce que tu peux dépenser.</li></ul></section>
+
+      <section class="gsec" id="g-stages"><h2>Stage par stage</h2><p class="gsub">Repères pour une compo Fast 8. En Reroll, monte au niveau de ta compo puis slow roll au-dessus de 50 PO.</p>
+        <div class="stg"><div class="lv">Stage 1<small>1-1 à 1-4</small></div><ul>
+          <li>Prends les unités qui vont ensemble et les paires pour des 2★ rapides.</li>
+          <li>Au premier carrousel, prends le <b>composant</b> qui t'intéresse plutôt que l'unité.</li></ul></div>
+        <div class="stg"><div class="lv">Stage 2<small>niv. 4 → 5</small></div><ul>
+          <li>Niveau 4 en 2-1, niveau 5 en 2-5.</li>
+          <li><b>Premier augment</b> : prends ce qui est fort tout de suite ou de l'éco, sans te bloquer sur une compo.</li>
+          <li>Craft tes premiers objets si ça te fait gagner des rounds : un objet sur le banc ne sert à rien.</li>
+          <li>Choisis : board fort (série de victoires) ou éco (série de défaites).</li></ul></div>
+        <div class="stg"><div class="lv">Stage 3<small>niv. 6 → 7</small></div><ul>
+          <li>Niveau 6 en 3-2. C'est le moment de <b>choisir ta compo</b> avec tes objets et tes augments.</li>
+          <li>Si ton board est faible et que tes PV baissent, roll un peu en 3-2 pour stabiliser.</li>
+          <li>Si deux joueurs jouent déjà ta compo, pivote : onglet <b>Quelle compo ?</b></li></ul></div>
+        <div class="stg"><div class="lv">Stage 4<small>niv. 7 → 8</small></div><ul>
+          <li>Niveau 7 en 4-1 (ou 3-5 si ton board est fort), niveau 8 en 4-2, puis <b>roll pour tes 4 coûts</b>.</li>
+          <li>C'est le stage qui décide de ta place : dépense ton or pour avoir un board solide.</li>
+          <li>Garde assez de PV : le stage 5 frappe fort.</li></ul></div>
+        <div class="stg"><div class="lv">Stage 5+<small>niv. 8 → 9</small></div><ul>
+          <li>Complète ton board, monte tes unités clés en 2★.</li>
+          <li>Niveau 9 seulement si tu es stable et riche : ajoute un 5 coûts ou un type de plus.</li>
+          <li>Garde de l'or pour un dernier roll décisif. Si tu es déjà top 4, joue la sécurité.</li></ul></div></section>
+
+      <section class="gsec" id="g-place"><h2>Placement</h2><ul>
+        <li><b>Tanks devant</b>, au centre. <b>Carrys au fond</b>, dans un coin.</li>
+        <li>Regarde où l'adversaire place son carry et ses assassins avant chaque combat clé.</li>
+        <li>Écarte tes unités contre beaucoup de dégâts de zone.</li>
+        <li>Place-toi contre le joueur le plus dangereux, pas contre le plus faible.</li>
+        <li>Les boards des compos montrent les cases les plus jouées (stats MetaTFT).</li></ul></section>
+
+      <section class="gsec" id="g-items"><h2>Objets</h2><ul>
+        <li><b>Objets AD</b> (Lame d'infini, Dernier souffle, Lame funeste) sur les carrys d'attaque.</li>
+        <li><b>Objets AP</b> (Gantelet précieux, Lance de Shojin, Coiffe de Rabadon) sur les mages.</li>
+        <li><b>Tanks</b> : Lithoplastron de gargouille, Armure de Warmog, Visage spirituel, Cape solaire.</li>
+        <li>Au carrousel, prends le composant qui <b>termine</b> l'objet de ta carry.</li>
+        <li>Vendre une unité rend ses objets : n'aie pas peur de les mettre tôt.</li>
+        <li>Survole un objet dans l'appli pour voir son effet exact.</li></ul></section>
+
+      <section class="gsec" id="g-mental"><h2>Mentalité</h2><ul>
+        <li>Note chaque fin de partie dans <b>Mes parties</b> : tu verras tes vraies meilleures compos.</li>
+        <li>Deux défaites qui énervent d'affilée ? <b>Fais une pause</b>.</li>
+        <li>Regarde une rediffusion d'un bon joueur sur ta compo chaque semaine.</li>
+        <li>Ne copie pas une compo à la lettre : comprends <b>pourquoi</b> elle gagne.</li>
+        <li>Une mauvaise partie, c'est normal en TFT : juge-toi sur 20 parties, pas sur une.</li></ul></section>
+    </div>
+  </div>
+</section>
+
+<style>
+.comps{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+@media(max-width:900px) and (min-width:560px){.comps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cp{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:6px;padding:6px 6px 6px 10px;background:#07061a}
+.cp.has{border-color:rgba(0,234,255,.55);box-shadow:0 0 10px rgba(0,234,255,.18)}
+.cp span{flex:1;font-weight:600;font-size:15px;line-height:1.15}
+.cp b{font:900 16px Orbitron,sans-serif;min-width:18px;text-align:center;color:var(--cy)}
+.cp button{width:34px;height:34px;border-radius:4px;border:1px solid var(--line);background:none;font:700 18px Rajdhani,sans-serif}
+.cp button:hover{border-color:var(--cy)}
+.craft{display:grid;gap:8px}
+.cr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.cr h3{font:700 15px Orbitron,sans-serif}
+.cr .rc{font-family:var(--mono);font-size:12px;color:var(--mut)}
+.cr .who{grid-column:1/-1;font-size:15px;color:var(--mut)}
+.cr .who b{color:#cdf8ff}
+.cr .n{font:900 18px Orbitron,sans-serif;color:var(--ok);text-align:end;white-space:nowrap}
+.cr .n small{display:block;font:500 12px Rajdhani,sans-serif;color:var(--mut)}
+.sheet{overflow-x:auto;margin-top:26px}
+.sheet table{min-width:860px;font-size:14px}
+.sheet th,.sheet td{padding:7px 8px;border:1px solid var(--line);text-align:center;vertical-align:middle;line-height:1.15}
+.sheet tbody th{color:#cdf8ff;font:600 14px Rajdhani,sans-serif;text-align:start;white-space:nowrap}
+.sheet td.hot{color:#fff;background:rgba(255,43,214,.12);font-weight:700}
+.sheet td.same{background:rgba(0,234,255,.06)}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+</style>
+<section class="view" id="v-aug" hidden>
+  <div class="filters">
+    <div class="seg" id="agR"><button aria-pressed="true" data-v="0">Tous</button><button aria-pressed="false" data-v="1">Argent</button><button aria-pressed="false" data-v="2">Or</button><button aria-pressed="false" data-v="3">Prismatique</button></div>
+    <select id="agComp" aria-label="Pour quelle compo"></select>
+    <input id="agQ" class="agq" type="search" placeholder="Chercher un augment…" aria-label="Chercher un augment">
+  </div>
+  <p class="hint">Tier list des augments par les experts MetaTFT (S = le meilleur). Survole un augment pour voir son effet. Choisis ta compo : les augments liés à ses types passent en tête.</p>
+  <div id="agFit"></div>
+  <div id="agList"></div>
+</section>
+
+<section class="view" id="v-set" hidden>
+  <div class="setg">
+    <div class="panel">
+      <h2>Overlay en jeu</h2>
+      <p class="hint">Une petite fenêtre toujours au-dessus de TFT avec ta compo : board par stage, objets et augments conseillés.</p>
+      <ul class="steps">
+        <li>Dans un board de compo, clique <b>« Suivre en partie »</b> : l'overlay affiche cette compo.</li>
+        <li>Raccourci <span class="kbd">Ctrl</span> + <span class="kbd">Maj</span> + <span class="kbd">O</span> pour l'afficher ou le cacher, même en pleine partie.</li>
+        <li>Mets TFT en <b>plein écran fenêtré</b> (Paramètres du jeu → Vidéo → Mode fenêtre), sinon l'overlay passe derrière le jeu.</li>
+      </ul>
+      <button class="btnc" id="ovOpen">Ouvrir l'overlay</button>
+      <p class="note" id="ovNote"></p>
+    </div>
+    <div class="panel">
+      <h2>Mes parties automatiques (API Riot)</h2>
+      <p class="hint">Importe tes dernières parties TFT (place, compo jouée) dans « Mes parties ». La clé API est gratuite.</p>
+      <ol class="steps">
+        <li>Va sur <a href="https://developer.riotgames.com/" target="_blank" rel="noopener" data-ext>developer.riotgames.com</a> et connecte-toi avec ton compte Riot.</li>
+        <li>Sur ton tableau de bord, clique <b>« Regenerate API Key »</b> puis copie la clé (elle commence par <code>RGAPI-</code>).</li>
+        <li>Colle-la ci-dessous avec ton Riot ID, puis clique « Importer ».</li>
+      </ol>
+      <p class="note">La clé de développement est gratuite mais expire au bout de 24 h : régénère-la quand l'import dit « clé refusée ». Pour une clé qui n'expire pas, demande une <b>Personal API Key</b> (gratuite aussi) via « Register Product » sur le même site. Ta clé reste enregistrée sur ce PC uniquement.</p>
+      <div class="frm">
+        <label>Riot ID<input id="rId" placeholder="Boriiaz#EUW" autocomplete="off"></label>
+        <label>Région<select id="rReg"><option value="EUW1">EUW</option><option value="EUN1">EUNE</option><option value="NA1">NA</option><option value="KR">KR</option><option value="BR1">BR</option><option value="TR1">TR</option><option value="JP1">JP</option><option value="OC1">OCE</option><option value="LA1">LAN</option><option value="LA2">LAS</option><option value="ME1">ME</option></select></label>
+        <label class="wide">Clé API<input id="rKey" type="password" placeholder="RGAPI-xxxxxxxx-xxxx-…" autocomplete="off"></label>
+        <label>Parties<select id="rN"><option>10</option><option selected>20</option><option>40</option></select></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btnc" id="rGo">Importer mes parties</button><button class="ghost" id="rShow">Afficher la clé</button></div>
+      <p class="note" id="rState"></p>
+    </div>
+    <div class="panel">
+      <h2>Mises à jour</h2>
+      <p class="hint">L'appli PC vérifie toute seule au lancement s'il y a une nouvelle version, et te prévient en haut. Les données (compos, objets, augments) se mettent à jour à chaque lancement, sans rien faire.</p>
+      <p>Version installée : <b id="uVer">–</b></p>
+      <div class="row"><button class="ghost" id="uChk">Vérifier maintenant</button><button class="btnc" id="uGo" hidden>Mettre à jour</button></div>
+      <p class="note" id="uState"></p>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-items" hidden>
+  <div class="grid">
+    <div class="panel side">
+      <h2>Mes composants</h2>
+      <p class="hint">Ajoute ce que tu as sur ton banc. Je te dis ce que tu peux crafter et pour quelles compos méta.</p>
+      <div class="comps" id="compPick"></div>
+      <div class="row" style="margin-top:12px"><button class="ghost" id="compClr">Vider</button></div>
+    </div>
+    <div>
+      <div class="mh"><h2 id="craftTitle">Ce que tu peux crafter</h2><span class="tag">Trié par utilisation dans la méta</span></div>
+      <div class="craft" id="craft"></div>
+    </div>
+  </div>
+  <div class="sheet">
+    <div class="mh"><h2>Toutes les recettes</h2><span class="tag">Rose = objet joué par un carry méta</span></div>
+    <table id="sheet"></table>
+    <p class="note">Recettes vérifiées sur les données du jeu (Set 19, version 19.1). Spatule + Poêle à frire = Cape du Tacticien. Passe la souris sur un objet pour voir son effet.</p>
+  </div>
+</section>
+
+<style>
+.eco{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.eco{grid-template-columns:minmax(0,1fr)}}
+.gold{display:flex;align-items:center;gap:10px;margin:8px 0 6px}
+.gold button{width:52px;height:52px;border-radius:6px;border:1px solid var(--line);background:#07061a;font:900 20px Orbitron,sans-serif;color:var(--gold)}
+.gold output{flex:1;text-align:center;font:900 clamp(40px,5vw,56px) Orbitron,sans-serif;color:var(--gold);text-shadow:0 0 22px rgba(255,184,0,.45)}
+input[type=range]{width:100%;accent-color:var(--gold);height:30px}
+.res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.res div{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:8px;padding:14px}
+.res b{display:block;font:900 clamp(24px,3vw,32px) Orbitron,sans-serif;color:#fff}
+.res span{color:var(--mut);font-size:15px}
+.verdict{margin:14px 0 0;padding:14px 16px;border:1px solid var(--acc);border-radius:8px;background:rgba(255,43,214,.08);font-size:18px;font-weight:600;color:#fff;box-shadow:0 0 16px rgba(255,43,214,.18)}
+.plan{display:grid;gap:8px;margin-top:14px}
+.plan div{display:grid;grid-template-columns:70px minmax(0,1fr);gap:12px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 0}
+.plan b{font:900 15px Orbitron,sans-serif;color:var(--cy);white-space:nowrap}
+.rules{margin:10px 0 0;padding-left:20px;color:#d6dcef}
+.rules li{margin:6px 0}
+</style>
+<section class="view" id="v-eco" hidden>
+  <div class="eco">
+    <div class="panel">
+      <h2>Mon or</h2>
+      <div class="gold"><button id="gMinus" aria-label="Moins 1">−</button><output id="gOut">30</output><button id="gPlus" aria-label="Plus 1">+</button></div>
+      <input type="range" id="gRange" min="0" max="100" value="30" aria-label="Or">
+      <div class="seg" id="ecoPlan" style="margin-top:12px">
+        <button aria-pressed="true" data-v="fast">Je joue Fast 8</button><button aria-pressed="false" data-v="reroll">Je joue Reroll</button>
+      </div>
+      <div class="verdict" id="verdict"></div>
+    </div>
+    <div>
+      <div class="res" id="ecoRes"></div>
+      <div class="panel" style="margin-top:16px">
+        <h2 id="planTitle">Repères Fast 8</h2>
+        <div class="plan" id="planList"></div>
+        <h2 style="margin-top:20px">Règles d'or</h2>
+        <ul class="rules">
+          <li>Intérêts : +1 or par tranche de 10 or gardée, plafonné à +5 à 50 or.</li>
+          <li>Un refresh du shop coûte 2 or, 4 XP coûtent 4 or.</li>
+          <li>Au-dessus de 50 or, chaque pièce en trop peut être dépensée sans rien perdre.</li>
+          <li>En série de victoires ou de défaites, garde ta série : elle rapporte de l'or bonus.</li>
+          <li>Sous 40 PV, arrête d'économiser : roll pour stabiliser.</li>
+        </ul>
+        <p class="note">Repères classiques de la communauté, à adapter à tes augments et à ton lobby. XP 7→8 = 60 au patch 19.1.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;z-index:50;background:rgba(3,2,10,.78);backdrop-filter:blur(4px);display:grid;place-items:center;padding:16px;overflow:auto}
+.ov[hidden]{display:none}
+.bx{width:min(860px,100%);background:linear-gradient(180deg,#120f27,#0a0818);border:1px solid rgba(0,234,255,.4);border-radius:10px;padding:20px;box-shadow:0 0 40px rgba(0,234,255,.18),0 30px 80px rgba(0,0,0,.7)}
+.bx .mh h2{font-size:clamp(17px,2vw,22px)}
+.x2{min-width:44px;min-height:44px;border-radius:6px;border:1px solid var(--line);background:none;font:700 20px Rajdhani,sans-serif}
+.board{--hx:clamp(40px,10.4vw,84px);--hy:calc(var(--hx)*1.1547);margin:14px auto calc(var(--hy)*.3);width:calc(var(--hx)*7.5 + 6px);display:grid;gap:0}
+.brow{display:flex;gap:3px;height:calc(var(--hy)*.75 + 3px)}
+.brow.odd{margin-left:calc(var(--hx)/2 + 1px)}
+.hex{position:relative;flex:none;width:var(--hx);height:var(--hy);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:#1a1636;border:0;padding:0;cursor:pointer;display:grid;place-items:center}
+.hex:hover{background:#252050}
+.hex.u{background:var(--kc,#555)}
+.hex.u::before{content:"";position:absolute;inset:3px;clip-path:inherit;background:linear-gradient(160deg,#1c1840,#0b0920)}
+.hex.selh{background:#fff}
+.hex .hp{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:cover;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.hex .hp~.in .ini{display:none}
+.hex .hp~.in{align-self:stretch;align-content:space-between;padding:calc(var(--hx)*.06) 0 calc(var(--hx)*.12);width:100%}
+.hex .hp~.in .nm{background:rgba(6,5,14,.78);padding:0 4px;border-radius:3px}
+.hex .hp~.in .sx{text-shadow:0 0 4px #000,0 0 8px rgba(255,184,0,.8)}
+.hex .in{position:relative;display:grid;justify-items:center;line-height:1.05;text-align:center;padding:0 4px}
+.hex .ini{font:900 calc(var(--hx)*.26) Orbitron,sans-serif;color:#fff}
+.hex .nm{font:600 calc(var(--hx)*.15) Rajdhani,sans-serif;color:#cfd4ee;max-width:calc(var(--hx)*.9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hex .sx{font-size:calc(var(--hx)*.16);color:var(--gold);letter-spacing:-1px;text-shadow:0 0 6px rgba(255,184,0,.7)}
+.hex .it{display:flex;gap:2px;margin-top:2px}.hex .it i{width:calc(var(--hx)*.1);height:calc(var(--hx)*.1);border-radius:2px;background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.side3{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--mut);margin:4px 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mut);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--kc)}
+.bench{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+</style>
+<div class="ov" id="boardOv" hidden role="dialog" aria-modal="true" aria-labelledby="bTitle">
+  <div class="bx">
+    <div class="mh"><h2 id="bTitle">Board</h2><button class="x2" id="bClose" aria-label="Fermer">×</button></div>
+    <p class="hint" id="bHint">Fais glisser une unité (clic maintenu) vers une autre case, ou clique-la puis clique la case. Ton placement est sauvegardé.</p>
+    <div class="seg" id="stageSeg" style="margin:6px 0 4px"></div>
+    <p class="hint" id="stageHint" style="margin:6px 0 0"></p>
+    <div class="side3"><span>Côté ennemi ↑</span><span>Rang du fond ↓ (carrys)</span></div>
+    <div class="board" id="board"></div>
+    <div class="lbl" style="margin-top:12px">Objectif d'étoiles</div>
+    <div class="bench" id="bStars"></div>
+    <div class="legend"><span style="--kc:#a0a4b0">1 coût</span><span style="--kc:#1bc660">2 coûts</span><span style="--kc:#1a8ce8">3 coûts</span><span style="--kc:#c440da">4 coûts</span><span style="--kc:#ffb93b">5 coûts</span><span style="--kc:#ff6fae">7 coûts</span></div>
+    <div class="lbl" style="margin-top:14px">Adapter le placement contre…</div>
+    <div class="seg" id="vsSeg"><button data-vs="jump">Assassins / sauteurs</button><button data-vs="aoe">Dégâts de zone</button><button data-vs="back">Snipers du fond</button><button data-vs="0">Placement de départ</button></div>
+    <p class="hint" id="vsHint" style="margin-top:6px"></p>
+    <div class="bcols">
+      <div><div class="lbl">Il te manque un composant ? Coche-le</div><div class="cmiss" id="cMiss"></div><div id="altItems" class="alt"></div></div>
+      <div><div class="lbl">Augments conseillés</div><div class="agchips" id="bAug"></div></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="btnc" id="bFollow">Suivre en partie (overlay)</button><button class="ghost" id="bCopy">Copier dans « Mon board »</button></div>
+    <p class="note">Placement de départ : les cases où chaque champion est le plus joué (stats MetaTFT du Set 19). Adapte-le selon l'adversaire. Étoiles : règle générale (en Reroll, 3★ sur les unités du coût de ton niveau de reroll ; sinon 2★, 1★ pour les 5 coûts).</p>
+  </div>
+</div>
+
+<style>
+.tip{position:fixed;z-index:80;max-width:min(400px,92vw);background:linear-gradient(180deg,#14112c,#0b0920);border:1px solid rgba(0,234,255,.5);border-radius:8px;padding:12px 14px;box-shadow:0 14px 40px rgba(0,0,0,.7),0 0 18px rgba(0,234,255,.18);pointer-events:none;font-size:15px;line-height:1.4;color:#dfe3f5}
+.tip[hidden]{display:none}
+.tip .th{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.tip .th .tipi{width:40px;height:40px;border-radius:5px;border:0}
+.tip .th img{width:46px;height:46px;border-radius:5px;object-fit:cover;border:2px solid var(--kc,#555)}
+.tip h4{margin:0;font:700 15px Orbitron,sans-serif;color:#fff}
+.tip .sub{font-family:var(--mono);font-size:11px;color:var(--cy)}
+.tip .ab{font-weight:700;color:var(--acc);margin:8px 0 2px}
+.tip .st{color:var(--gold);font-weight:600;margin:4px 0}
+.tip .ul{margin-top:8px;padding:6px 8px;border:1px solid var(--gold);border-radius:5px;background:rgba(255,184,0,.08);color:#ffe7a6}
+.tip .tr{margin-top:6px;font-size:13px;color:var(--mut)}
+.tip .tr b{color:#cdf8ff}
+.tip p{margin:4px 0;white-space:pre-line}
+.dragghost{position:fixed;z-index:90;pointer-events:none;width:70px;height:70px;border-radius:8px;overflow:hidden;border:2px solid var(--cy);box-shadow:0 0 22px rgba(0,234,255,.6);transform:translate(-50%,-50%) scale(1.05);background:#0b0920;display:grid;place-items:center;font:700 12px Rajdhani,sans-serif;color:#fff;text-align:center}
+.dragghost img{width:100%;height:100%;object-fit:cover}
+.hex.u{touch-action:none;cursor:grab}
+.dragging .hex.u{cursor:grabbing}
+.hex.dropok{outline:3px solid var(--ok);outline-offset:-3px;background:rgba(0,255,163,.25)!important}
+.hex.dragsrc{opacity:.35}
+</style>
+<div class="tip" id="tip" hidden></div>
+</main>
+<footer style="padding:18px max(4vw,16px) 30px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)">TFT Coach n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de quiconque officiellement impliqué dans la production ou la gestion des propriétés Riot Games. Riot Games et toutes les propriétés associées sont des marques commerciales ou des marques déposées de Riot Games, Inc.</footer>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<script>
+if(!window.claude)window.claude={use:async()=>null};
+{
+// [nom, style, difficulté, place moy, top4 %, win %, parties, carry, [objets carry], [unités]] — op.gg, Platine+, 72 h, patch 19.1b, 7 déc. 2026
+const FALLBACK={set:"Set 19 · Prismatic Tour",patch:"19.1b",updated:"2026-12-07",source:"op.gg (Platine+, 72 h)",comps:[
+["Classical Jhin","Fast 8","Medium",4.26,53.93,14.95,120112,"Jhin",["Infinity Edge","Last Whisper","Deathblade"],["Jhin","Thresh","Vladimir","Mel","Galio","K'Sante","Nasus","Lucian","Smeech"]],
+["Juggernaut Ashe","Reroll 6","Easy",4.28,56.4,8.63,8827,"Ashe",["Infinity Edge","Last Whisper","Deathblade"],["Ashe","Annie","Lulu","Taric","Zac","Syndra","Ziggs","Yorick"]],
+["Hyperpop Ziggs","Reroll 5","Easy",4.31,52.56,18.3,52454,"Ziggs",["Guinsoo's Rageblade","Jeweled Gauntlet","Striker's Flail"],["Ziggs","Kobuko","Seraphine","Teemo","Lulu","Tristana","Garen","Swain"]],
+["Swiftstriker Kayle","Fast 8","Medium",4.37,53.27,9.57,19812,"Kayle",["Guinsoo's Rageblade","Jeweled Gauntlet","Striker's Flail"],["Kayle","Yorick","Locke","Mel","Galio","Bard","Swain","Olaf","Smeech"]],
+["Choreographer Ahri","Fast 8","Medium",4.38,52.52,12.61,159286,"Ahri",["Jeweled Gauntlet","Spear of Shojin","Rabadon's Deathcap"],["Ahri","Garen","Leona","Mel","Galio","Swain","K'Sante","Viego"]],
+["Arcanist Aurora","Fast 8","Medium",4.39,53.88,11.16,22260,"Aurora",["Spear of Shojin","Jeweled Gauntlet","Striker's Flail"],["Aurora","Alistar","Pyke","Locke","Mel","Galio","Bard","Swain"]],
+["Juggernaut Vayne","Fast 8","Medium",4.39,53.62,8.69,132212,"Vayne",["Guinsoo's Rageblade","Kraken's Fury","Last Whisper"],["Vayne","Zac","Pyke","Graves","Twisted Fate","Yorick","Gnar","Olaf","Taric"]],
+["Arcanist Bard","Reroll 7","Medium",4.40,51.99,11.06,2758,"Bard",["Jeweled Gauntlet","Striker's Flail","Nashor's Tooth"],["Bard","Amumu","Mel","Swain","Galio","K'Sante","Jax"]],
+["Swiftstriker Ashe","Reroll 6","Easy",4.41,52.71,6.31,7554,"Ashe",["Guinsoo's Rageblade","Last Whisper","Red Buff"],["Ashe","Renekton","Jax","Zac","Galio","Bard","K'Sante","Vi"]],
+["Renegade Qiyana","Reroll 6","Easy",4.42,51.96,11.51,26298,"Qiyana",["Hand of Justice","Edge of Night","Deathblade"],["Qiyana","Gragas","Evelynn","Graves","Ekko","K'Sante","Kennen"]],
+["Slayer Viego","Reroll 7","Medium",4.42,51.32,10.85,22042,"Viego",["Infinity Edge","Hand of Justice","Edge of Night"],["Viego","Briar","Amumu","Yasuo","Yone","Camille","Kayn"]],
+["K/DA Neeko","Reroll 5","Easy",4.42,50.97,17.92,59855,"Neeko",["Jeweled Gauntlet","Spear of Shojin","Striker's Flail"],["Neeko","Seraphine","Gragas","Akali","Lillia","Leona","Ekko","Evelynn"]],
+["Jazz Jinx","Fast 8","Medium",4.45,51.44,9.25,71332,"Jinx",["Guinsoo's Rageblade","Infinity Edge","Last Whisper"],["Jinx","Shyvana","Mel","Yuumi","Smeech","Galio","Braum","Lucian","Annie"]],
+["Prodigy Malzahar","Reroll 7","Medium",4.45,50.61,12.16,16838,"Malzahar",["Jeweled Gauntlet","Striker's Flail","Rabadon's Deathcap"],["Malzahar","Amumu","Ekko","Alune","Braum","Lux","Neeko"]],
+["Bodyguard Seraphine","Reroll 6","Easy",4.48,49.78,17.22,9949,"Seraphine",["Morellonomicon","Void Staff","Spear of Shojin"],["Seraphine","Jax","Nasus","Lillia","Kennen","Leona","K'Sante","Vi"]],
+["Jazz Zeri","Fast 9","Hard",4.55,46.89,17.78,7193,"Zeri",["Spear of Shojin","Infinity Edge","Last Whisper"],["Zeri","Rell","Vladimir","Smeech","Galio","Bard","Swain","K'Sante","Nasus"]],
+["Ionic Spark Jinx","Fast 8","Medium",4.65,45.98,10.55,28262,"Jinx",["Guinsoo's Rageblade","Infinity Edge","Last Whisper"],["Jinx","Shyvana","Gwen","Aurora","Miss Fortune","Tibbers","Annie","Elise","Leona"]],
+["Illbeats Draven","Reroll 7","Medium",4.65,46.98,13.25,9216,"Draven",["Infinity Edge","Spear of Shojin","Blue Buff"],["Draven","Kai'Sa","Braum","Vayne","Illaoi","Olaf","Swain"]],
+["Trickshot Draven","Reroll 7","Medium",4.67,45.97,11.95,7085,"Draven",["Infinity Edge","Spear of Shojin","Last Whisper"],["Draven","Kai'Sa","Braum","Yorick","Gragas","Gnar","Olaf"]],
+["Beach Pop Graves","Fast 8","Medium",4.67,47.66,7.77,29610,"Graves",["Sterak's Gage","Hand of Justice","Last Whisper"],["Graves","Zac","Taliyah","Yuumi","Pyke","Renekton","Illaoi","Taric","Zoe"]],
+["Pentakill Kayle","Fast 8","Medium",4.67,46.56,7.97,17838,"Kayle",["Guinsoo's Rageblade","Jeweled Gauntlet","Void Staff"],["Kayle","Yorick","Mordekaiser","Locke","Viego","Swain","Karthus","Gnar","Olaf"]],
+["Rock Vayne","Fast 8","Hard",4.68,45.2,13.11,13260,"Vayne",["Guinsoo's Rageblade","Infinity Edge","Last Whisper"],["Vayne","Rell","Pyke","Vladimir","Smeech","Yone","Galio","Swain","Samira"]],
+["Juggernaut Graves","Fast 8","Medium",4.69,48.02,6.75,4931,"Graves",["Swiftstriker Emblem","Hand of Justice","Sterak's Gage"],["Graves","Zac","Pyke","Kayle","Locke","Yorick","Olaf","Taric"]],
+["Bodyguard Jax","Reroll 6","Easy",4.72,46.7,8.35,11594,"Jax",["Titan's Resolve","Bloodthirster","Spear of Shojin"],["Jax","Renata Glasc","Nasus","K'Sante","Leona","Lillia","Kennen"]],
+["Juggernaut Yuumi","Fast 8","Medium",4.73,46.24,9.02,2117,"Yuumi",["Archangel's Staff","Hextech Gunblade","Jeweled Gauntlet"],["Yuumi","Zac","Taliyah","Yorick","Braum","Annie","Taric","Vi","Mel"]],
+["Swiftstriker Zeri","Fast 9","Hard",4.73,43.89,17.25,68899,"Zeri",["Infinity Edge","Spear of Shojin","Last Whisper"],["Zeri","Dr. Mundo","Nunu & Willump","Vi","Leona","Galio","Bard","Jax","Gragas"]],
+["Encore Lucian","Reroll 6","Easy",4.76,45.62,4.22,1565,"Lucian",["Last Whisper","Spear of Shojin","Red Buff"],["Lucian","Ezreal","Nasus","K'Sante","Jhin","Galio","Sett","Yuumi"]],
+["Ionic Spark Gwen","Reroll 6","Easy",4.77,45.2,4.26,2135,"Gwen",["Void Staff","Morellonomicon","Red Buff"],["Gwen","Annie","Tibbers","Shyvana","Aurora","K'Sante","Lux","Elise"]],
+["Juggernaut Karthus","Reroll 5","Easy",4.79,45.14,5.46,2747,"Karthus",["Jeweled Gauntlet","Spear of Shojin","Striker's Flail"],["Karthus","Olaf","Annie","Taric","Yorick","Zac","Braum","Seraphine"]],
+["Gu Feng Xayah","Fast 8","Hard",4.86,41.93,11.61,23345,"Xayah",["Infinity Edge","Spear of Shojin","Last Whisper"],["Xayah","Wukong","Janna","Lee Sin","Dr. Mundo","Miss Fortune","Leona","Alune","K'Sante"]],
+["Renegade Graves","Fast 8","Medium",4.86,43.23,8.7,5343,"Graves",["Hand of Justice","Sterak's Gage","Last Whisper"],["Graves","Zac","Pyke","Aurora","Yorick","Evelynn","Taric","Vi","Samira"]],
+["K/DA Draven","Reroll 7","Medium",4.91,41.88,10.16,3594,"Draven",["Infinity Edge","Spear of Shojin","Blue Buff"],["Draven","Kai'Sa","Braum","Leona","Gragas","Samira","Lillia"]],
+["Heartsteel Aphelios","Fast 9","Medium",5.15,37.52,4.79,14329,"Aphelios",["Guinsoo's Rageblade","Infinity Edge","Last Whisper"],["Aphelios","Leona","Alune","Yone","K'Sante","Ezreal","Sett","Kayn"]],
+["Encore Ezreal","Reroll 6","Easy",5.23,37.18,3.35,1880,"Ezreal",["Infinity Edge","Blue Buff","Spear of Shojin"],["Ezreal","Nasus","Lucian","K'Sante","Jhin","Galio","Sett","Yuumi"]],
+["True Damage Yasuo","Fast 8","Medium",5.23,36.1,8.27,4510,"Yasuo",["Infinity Edge","Sterak's Gage","Bloodthirster"],["Yasuo","Yorick","Akali","Yone","Pyke","Ekko","Qiyana","Kennen"]],
+["True Damage Senna","Fast 7","Medium",5.42,33.1,6.2,6664,"Senna",["Infinity Edge","Spear of Shojin","Last Whisper"],["Senna","Ekko","Yasuo","Qiyana","Kennen","Amumu","Xayah"]],
+["Bodyguard Miss Fortune","Fast 9","Hard",5.79,25.34,9.68,3552,"Miss Fortune",["Infinity Edge","Spear of Shojin","Last Whisper"],["Miss Fortune","Dr. Mundo","Nunu & Willump","Leona","Vi","Galio","Bard","Jax","Lucian"]]
+]};
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+const DIFF={Easy:'Facile',Medium:'Moyen',Hard:'Dur'};
+const tierOf=a=>a<=4.32?'S':a<=4.45?'A':a<=4.7?'B':'C';
+const fmtD=d=>{const [y,m,j]=String(d).slice(0,10).split('-').map(Number);return y?new Date(y,m-1,j).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):''};
+
+let META=null,COMPS=[],UNITS=[],ITEMS=[];
+const sel={u:new Set(),i:new Set(),c:new Set()};
+var _RCP=null;function RCPm(){if(!_RCP){_RCP={};REC.forEach(r=>{_RCP[tr(r[2])]=[tr(r[0]),tr(r[1])]})}return _RCP}
+const filt={style:'',diff:'',sort:'avg'};
+
+// noms français du client TFT
+const FR={"Infinity Edge":"Lame d'infini","Last Whisper":"Dernier souffle","Deathblade":"Lame funeste","Guinsoo's Rageblade":"Lame enragée de Guinsoo","Jeweled Gauntlet":"Gantelet précieux","Striker's Flail":"Fléau vengeur","Spear of Shojin":"Lance de Shojin","Rabadon's Deathcap":"Coiffe de Rabadon","Kraken's Fury":"Fureur du kraken","Nashor's Tooth":"Dent de Nashor","Red Buff":"Buff rouge","Blue Buff":"Buff bleu","Hand of Justice":"Main de la justice","Hand Of Justice":"Main de la justice","Edge of Night":"Manteau de la nuit","Void Staff":"Bâton du vide","Sterak's Gage":"Gage de Sterak","Titan's Resolve":"Détermination du titan","Bloodthirster":"Soif-de-sang","Archangel's Staff":"Bâton de l'archange","Hextech Gunblade":"Pistolame Hextech","Warmog's Armor":"Armure de Warmog","Giant Slayer":"Tueur de géants","Thief's Gloves":"Gants de voleur","Protector's Vow":"Vœu du protecteur","Gargoyle Stoneplate":"Lithoplastron de gargouille","Spirit Visage":"Visage spirituel","Adaptive Helm":"Casque adaptatif","Dragon's Claw":"Griffe de dragon","Ionic Spark":"Étincelle ionique","Bramble Vest":"Armure roncière","Sunfire Cape":"Cape solaire","Steadfast Heart":"Cœur intrépide","Quicksilver":"Mercure","Crownguard":"Couronne de la reine","Evenshroud":"Linceul de la congruence","Swiftstriker Emblem":"Emblème Swiftstriker","Nunu & Willump":"Nunu et Willump",
+"B.F. Sword":"BF Glaive","Recurve Bow":"Arc courbe","Needlessly Large Rod":"Baguette trop grosse","Tear of the Goddess":"Larme de la déesse","Chain Vest":"Cotte de mailles","Negatron Cloak":"Manteau de Négatron","Giant's Belt":"Ceinture du géant","Sparring Gloves":"Gants d'entraînement","Spatula":"Spatule","Frying Pan":"Poêle à frire",
+"Tactician's Crown":"Couronne du tacticien","Tactician's Cape":"Cape du tacticien","Tactician's Shield":"Bouclier du tacticien","Classical Emblem":"Emblème Classical","Heartsteel Emblem":"Emblème Heartsteel","Illbeats Emblem":"Emblème Illbeats","Ionic Spark Emblem":"Emblème Ionic Spark","K/DA Emblem":"Emblème K/DA","Pentakill Emblem":"Emblème Pentakill","Rock Emblem":"Emblème Rock","Beach Pop Emblem":"Emblème Beach Pop","Arcanist Emblem":"Emblème Arcanist","Frontman Emblem":"Emblème Frontman"};
+Object.assign(FR,{"Tactician's Cape":"Cape du Tacticien","Tactician's Shield":"Bouclier du Tacticien","Arcanist Emblem":"Emblème d'Arcaniste","Bodyguard Emblem":"Emblème de Garde du corps","Rock Emblem":"Emblème de Rock","Frontman Emblem":"Emblème de Tête d'affiche","Heartsteel Emblem":"Emblème de HEARTSTEEL","Hitmaker Emblem":"Emblème de Hitmaker","Illbeats Emblem":"Emblème d'IllBeats","Ionic Spark Emblem":"Emblème d'Ionic Spark","K/DA Emblem":"Emblème de K/DA","Slayer Emblem":"Emblème de Bourreau","Beach Pop Emblem":"Emblème de Fête à la piscine","Pentakill Emblem":"Emblème de Pentakill","Prodigy Emblem":"Emblème de Prodige","Renegade Emblem":"Emblème de Renégat","Swiftstriker Emblem":"Emblème d'Attaquant","Classical Emblem":"Emblème de Classique"});
+const EN={};for(const k in FR)EN[FR[k]]=k;
+const tr=x=>FR[x]||x;
+const ISET=new Set(["adaptivehelm", "archangelsstaff", "bfsword", "bloodthirster", "bluebuff", "bramblevest", "chainvest", "crownguard", "deathblade", "dragonsclaw", "edgeofnight", "evenshroud", "fryingpan", "gargoylestoneplate", "giantsbelt", "giantslayer", "guinsoosrageblade", "handofjustice", "hextechgunblade", "infinityedge", "ionicspark", "jeweledgauntlet", "krakensfury", "lastwhisper", "morellonomicon", "nashorstooth", "needlesslylargerod", "negatroncloak", "protectorsvow", "quicksilver", "rabadonsdeathcap", "recurvebow", "redbuff", "sparringgloves", "spatula", "spearofshojin", "spiritvisage", "steadfastheart", "steraksgage", "strikersflail", "sunfirecape", "tearofthegoddess", "thiefsgloves", "titansresolve", "voidstaff", "warmogsarmor"]);
+const islug=fr=>String(EN[fr]||fr).toLowerCase().replace(/[^a-z0-9]/g,'');
+const ii=(fr,cls)=>ISET.has(islug(fr))?`<img data-i="${esc(fr)}" class="${cls||'ii'}" src="items/${islug(fr)}.webp" alt="" loading="lazy">`:'';
+const styleFr=s=>String(s).replace(/^Reroll\s*(\d+)/i,'Reroll niv. $1');
+function load(m){
+  const ok=m&&Array.isArray(m.comps)&&m.comps.length>4&&m.comps.every(c=>Array.isArray(c)&&c.length>=10&&Array.isArray(c[9]));
+  if(!ok) return false;
+  META=m;if(m.patch&&typeof m.patch==='object')m.patch=(m.patch.patch||'')+(m.patch.b_patch_version||'');
+  COMPS=m.comps.map(c=>({name:String(c[0]),style:styleFr(c[1]),diff:String(c[2]),avg:+c[3],top4:+c[4],win:+c[5],games:+c[6],carry:tr(String(c[7])),items:c[8].map(x=>tr(String(x))),units:c[9].map(x=>tr(String(x)))}));
+  UNITS=[...new Set(COMPS.flatMap(c=>c.units))].sort();
+  ITEMS=[...new Set(COMPS.flatMap(c=>c.items))].sort((a,b)=>a.localeCompare(b,'fr'));
+  for(const [k,L] of [['u',UNITS],['i',ITEMS]]){const v=[...sel[k]].map(tr).filter(x=>L.includes(x));sel[k]=new Set(v)}
+  $('#meta').innerHTML=`${esc(m.set)} · patch <b>${esc(m.patch)}</b> · mis à jour le <b>${esc(fmtD(m.updated))}</b> · source ${esc(m.source)}`;
+  renderAll();return true;
+}
+
+// coûts Set 19 (build PBE du 23/11/2026)
+const COST={};[[1,"Elise,Gnar,Katarina,Kayn,Kennen,Kobuko,Lillia,Neeko,Olaf,Sett,Taric,Varus,Yunara,Ziggs,Zoe"],[2,"Annie,Ashe,Camille,Ezreal,Gragas,Illaoi,Jax,Karthus,Lucian,Lulu,Lux,Nasus,Qiyana,Renata Glasc,Renekton,Samira,Seraphine,Tristana"],[3,"Amumu,Bard,Braum,Briar,Draven,Ekko,Evelynn,Galio,K'Sante,Kai'Sa,Malzahar,Senna,Swain,Syndra,Tibbers,Viego"],[4,"Ahri,Alistar,Alune,Aurora,Garen,Graves,Jhin,Jinx,Kayle,Leona,Locke,Mel,Shyvana,Thresh,Vayne,Wukong,Xayah,Yasuo,Yone,Yorick,Yuumi,Zac"],[5,"Akali,Aphelios,Dr. Mundo,Gwen,Janna,Lee Sin,Miss Fortune,Mordekaiser,Nidalee,Nunu et Willump,Nunu & Willump,Pyke,Rell,Taliyah,Teemo,Twisted Fate,Vi,Vladimir,Zeri"],[7,"Baron Nashor,Rakan,Smeech,Sona"]].forEach(([c,l])=>l.split(',').forEach(n=>COST[n]=c));
+function stars(c,u){const k=COST[u];if(!k)return 2;const m=/Reroll niv\. (\d)/.exec(c.style);if(m&&k===+m[1]-4)return 3;return k>=5?1:2}
+const starTxt=n=>'★'.repeat(n);
+const pic=n=>'champs/'+String(n).toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^nunuwillump$/,'nunuetwillump')+'.webp';
+const av=n=>`<img class="av" src="${pic(n)}" alt="" loading="lazy" onerror="this.remove()">`;
+function utile(c,u){const k=COST[u]||0,s=stars(c,u);return `<span data-u="${esc(u)}" class="utl k${k}${sel.u.has(u)?' hit':''}${u===c.carry?' cy':''}"><i class="st s${s}">${starTxt(s)}</i><img src="${pic(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(u)}</b></span>`}
+function uchip(c,u,extra){const k=COST[u]||0;return `<span data-u="${esc(u)}" class="chip uc k${k}${sel.u.has(u)?' hit':''}${extra||''}">${av(u)}${esc(u)}<i class="st s${stars(c,u)}">${starTxt(stars(c,u))}</i></span>`}
+function card(c,match){
+  const t=tierOf(c.avg);
+  const units=c.units.map(u=>utile(c,u)).join('');
+  const items=c.items.map(i=>`<span data-i="${esc(i)}" class="chip i${sel.i.has(i)?' hit':''}">${ii(i)}${esc(i)}</span>`).join('');
+  let extra='';
+  if(match){const miss=c.units.filter(u=>!sel.u.has(u));extra=`<div class="miss">Il te manque : <b>${miss.length?esc(miss.join(', ')):'rien, go !'}</b></div>`}
+  return `<article class="card"><div class="ch"><div class="tier t${t}">${t}</div><img class="cav" data-u="${esc(c.carry)}" src="${pic(c.carry)}" alt="" loading="lazy" onerror="this.remove()"><div><h3>${esc(c.name)}</h3><div class="tag">${esc(c.style)} · ${esc(DIFF[c.diff]||c.diff)}${trendHTML(c)}</div></div>${match?`<div class="score"><b>${match}%</b>de ton board</div>`:''}</div>
+  <div class="stats"><div><b>${c.avg.toFixed(2)}</b><span>place moy.</span></div><div><b>${c.top4.toFixed(0)} %</b><span>top 4</span></div><div><b>${c.win.toFixed(0)} %</b><span>victoire</span></div></div>
+  <div><div class="lbl">Objets sur ${esc(c.carry)}</div><div class="units">${items}</div></div>
+  <div><div class="lbl">Unités · objectif d'étoiles</div><div class="tiles">${units}</div></div>${extra}
+  <button class="btnc bview" data-board="${esc(c.name)}">Voir le board</button></article>`;
+}
+
+function renderMatches(){
+  const box=$('#matches');
+  if(!sel.u.size&&!sel.i.size&&!sel.c.size){
+    const top=[...COMPS].sort((a,b)=>a.avg-b.avg).slice(0,6);
+    box.innerHTML=`<div class="mh"><h2>Les 6 plus fortes en ce moment</h2><span class="tag">Ajoute tes unités pour voir où pivoter</span></div><div class="cards">${top.map(c=>card(c)).join('')}</div>`;return;
+  }
+  const scored=COMPS.map(c=>{
+    const hu=c.units.filter(u=>sel.u.has(u)).length,hi=c.items.filter(i=>sel.i.has(i)).length,carry=sel.u.has(c.carry)?1:0;
+    const R=RCPm(),hc=c.items.filter(i=>!sel.i.has(i)&&R[i]&&R[i].some(x=>sel.c.has(x))).length;
+    const s=hu*2+hi*3+carry*2+hc;const max=c.units.length*2+c.items.length*3+2;
+    return {c,s,pct:Math.round(100*s/max)};
+  }).filter(x=>x.s>0).sort((a,b)=>b.s-a.s||a.c.avg-b.c.avg).slice(0,8);
+  box.innerHTML=scored.length?`<div class="mh"><h2>Compos qui collent à ton board</h2><span class="tag">Classées par correspondance, puis par place moyenne</span></div><div class="cards">${scored.map(x=>card(x.c,x.pct)).join('')}</div>`:`<div class="panel empty">Aucune compo méta n'utilise ça. Essaie d'autres unités.</div>`;
+}
+
+function renderTier(){
+  let l=COMPS.filter(c=>(!filt.style||(filt.style==='reroll')===/reroll/i.test(c.style))&&(!filt.diff||c.diff===filt.diff));
+  const k=filt.sort;l.sort((a,b)=>k==='avg'?a.avg-b.avg:b[k]-a[k]);
+  $('#tierList').innerHTML=l.length?l.map(c=>card(c)).join(''):`<div class="empty">Rien avec ces filtres.</div>`;
+}
+
+function renderPicked(){
+  $('#picked').innerHTML=[...sel.u].map(u=>`<span data-u="${esc(u)}" class="chip u">${esc(u)}<button data-rm="u" data-v="${esc(u)}" aria-label="Retirer">×</button></span>`).join('')+[...sel.i].map(i=>`<span data-i="${esc(i)}" class="chip i">${ii(i)}${esc(i)}<button data-rm="i" data-v="${esc(i)}" aria-label="Retirer">×</button></span>`).join('')+[...sel.c].map(i=>`<span data-i="${esc(i)}" class="chip i cmp">${ii(i)}${esc(i)}<button data-rm="c" data-v="${esc(i)}" aria-label="Retirer">×</button></span>`).join('')||'<span class="tag">Rien pour l\'instant.</span>';
+  try{localStorage.setItem('tftSel',JSON.stringify({u:[...sel.u],i:[...sel.i],c:[...sel.c]}))}catch(e){}
+  if(typeof renderPickPan==='function')try{renderPickPan()}catch(e){}
+  if(typeof pushPresence==='function')pushPresence();
+  if(typeof renderLive==='function'&&LIVE)renderLive();
+}
+function renderAll(){renderPicked();renderMatches();renderTier();fillLogSelect();renderLog();if(CMP_READY){renderComp();renderSheet();renderDuo();try{renderAug();renderOvl()}catch(e){}}}
+let CMP_READY=false;
+
+// recherche
+let sugIdx=0,sugList=[];
+function suggest(){
+  const v=norm($('#q').value);const box=$('#sug');
+  if(!v){box.hidden=true;return}
+  sugList=[...UNITS.filter(u=>!sel.u.has(u)).map(n=>({t:'u',n})),...ITEMS.filter(i=>!sel.i.has(i)).map(n=>({t:'i',n}))].map(x=>({...x,k:norm(x.n)+'|'+norm(EN[x.n]||'')})).filter(x=>x.k.includes(v)).sort((a,b)=>a.k.indexOf(v)-b.k.indexOf(v)).slice(0,10);
+  sugIdx=0;
+  box.innerHTML=sugList.map((x,k)=>`<button data-k="${k}" class="${k===0?'on':''}"><span style="display:inline-flex;align-items:center;gap:8px">${x.t==='i'?ii(x.n):av(x.n)}${esc(x.n)}</span><small>${x.t==='u'?'unité':'objet'}</small></button>`).join('')||'<div class="empty" style="padding:12px">Introuvable dans la méta</div>';
+  box.hidden=false;
+}
+function pick(x){if(!x)return;sel[x.t].add(x.n);$('#q').value='';$('#sug').hidden=true;renderPicked();renderMatches();renderTier();$('#q').focus()}
+$('#q').addEventListener('input',suggest);
+$('#q').addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!sugList.length)return;sugIdx=(sugIdx+(e.key==='ArrowDown'?1:-1)+sugList.length)%sugList.length;[...$('#sug').children].forEach((b,k)=>b.classList.toggle('on',k===sugIdx))}
+  else if(e.key==='Enter'){e.preventDefault();pick(sugList[sugIdx])}
+  else if(e.key==='Escape'){$('#sug').hidden=true}
+});
+$('#sug').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)pick(sugList[+b.dataset.k])});
+document.addEventListener('click',e=>{if(!e.target.closest('.srch'))$('#sug').hidden=true});
+$('#picked').addEventListener('click',e=>{const b=e.target.closest('button[data-rm]');if(!b)return;sel[b.dataset.rm].delete(b.dataset.v);renderPicked();renderMatches();renderTier()});
+$('#clr').addEventListener('click',()=>{sel.u.clear();sel.i.clear();sel.c.clear();renderPicked();renderMatches();renderTier()});
+
+// onglets & filtres
+function show(t){document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-'+t);try{localStorage.setItem('tftTab',t)}catch(e){}}
+document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.t)));
+function seg(id,key){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));filt[key]=b.dataset.v;renderTier()})}
+seg('#fStyle','style');seg('#fDiff','diff');
+$('#sort').addEventListener('change',e=>{filt.sort=e.target.value;renderTier()});
+
+// journal de parties
+let GAMES=[],logRef=null;
+function fillLogSelect(){const s=$('#lgComp'),cur=s.value;s.innerHTML=COMPS.map(c=>`<option>${esc(c.name)}</option>`).join('')+'<option>Autre / flex</option>';if(cur)s.value=cur}
+$('#places').innerHTML=[1,2,3,4,5,6,7,8].map(p=>`<button data-p="${p}" aria-label="Place ${p}">${p}</button>`).join('');
+function renderLog(){
+  const n=GAMES.length,avg=n?GAMES.reduce((s,g)=>s+g.p,0)/n:0,t4=n?GAMES.filter(g=>g.p<=4).length/n*100:0;
+  const by={};GAMES.forEach(g=>{(by[g.c]??=[]).push(g.p)});
+  const rows=Object.entries(by).map(([c,a])=>({c,n:a.length,avg:a.reduce((s,x)=>s+x,0)/a.length,t4:a.filter(x=>x<=4).length/a.length*100})).sort((a,b)=>a.avg-b.avg);
+  const best=rows.find(r=>r.n>=3)||rows[0];
+  $('#kpi').innerHTML=`<div><b>${n}</b><span>parties</span></div><div><b>${n?avg.toFixed(2):'–'}</b><span>place moyenne</span></div><div><b>${n?t4.toFixed(0)+' %':'–'}</b><span>top 4</span></div>`;
+  $('#byComp').innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(r.c)}${r===best&&rows.length>1?' <span class="best">meilleure</span>':''}</td><td class="n">${r.n}</td><td class="n">${r.avg.toFixed(2)}</td><td class="n">${r.t4.toFixed(0)} %</td></tr>`).join(''):`<tr><td colspan="4" class="empty">Note ta première partie à gauche.</td></tr>`;
+  $('#hist').innerHTML=GAMES.slice(-15).reverse().map(g=>`<tr><td>${esc(new Date(g.t).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(g.c)}</td><td class="n"><b>${g.p}</b></td><td class="n"><button class="x" data-del="${g.t}" aria-label="Supprimer">×</button></td></tr>`).join('');
+}
+let saving=Promise.resolve();
+function persist(){
+  try{localStorage.setItem('tftGames',JSON.stringify(GAMES))}catch(e){}
+  if(!logRef){$('#saveNote').textContent='Sauvegardé sur cet appareil.';return}
+  const data={games:GAMES.slice(-500)};
+  saving=saving.then(()=>logRef.set(data)).then(()=>{$('#saveNote').textContent='Sauvegardé sur ton compte (tous tes appareils).'}).catch(()=>{$('#saveNote').textContent='Sauvegardé sur cet appareil seulement.'});
+}
+$('#places').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;GAMES.push({t:Date.now(),c:$('#lgComp').value,p:+b.dataset.p});renderLog();persist()});
+$('#hist').addEventListener('click',e=>{const b=e.target.closest('button[data-del]');if(!b)return;GAMES=GAMES.filter(g=>g.t!==+b.dataset.del);renderLog();persist()});
+
+// ---------- objets ----------
+const CMP=["B.F. Sword","Recurve Bow","Needlessly Large Rod","Tear of the Goddess","Chain Vest","Negatron Cloak","Giant's Belt","Sparring Gloves","Spatula","Frying Pan"];
+const [SW,BO,RO,TE,VE,CL,BE,GL,SP,PA]=CMP;
+const REC=[[SW,SW,"Deathblade"],[SW,BO,"Giant Slayer"],[SW,RO,"Hextech Gunblade"],[SW,TE,"Spear of Shojin"],[SW,VE,"Edge of Night"],[SW,CL,"Bloodthirster"],[SW,BE,"Sterak's Gage"],[SW,GL,"Infinity Edge"],
+[BO,BO,"Red Buff"],[BO,RO,"Guinsoo's Rageblade"],[BO,TE,"Void Staff"],[BO,VE,"Titan's Resolve"],[BO,CL,"Kraken's Fury"],[BO,BE,"Nashor's Tooth"],[BO,GL,"Last Whisper"],
+[RO,RO,"Rabadon's Deathcap"],[RO,TE,"Archangel's Staff"],[RO,VE,"Crownguard"],[RO,CL,"Ionic Spark"],[RO,BE,"Morellonomicon"],[RO,GL,"Jeweled Gauntlet"],
+[TE,TE,"Blue Buff"],[TE,VE,"Protector's Vow"],[TE,CL,"Adaptive Helm"],[TE,BE,"Spirit Visage"],[TE,GL,"Hand of Justice"],
+[VE,VE,"Bramble Vest"],[VE,CL,"Gargoyle Stoneplate"],[VE,BE,"Sunfire Cape"],[VE,GL,"Steadfast Heart"],
+[CL,CL,"Dragon's Claw"],[CL,BE,"Evenshroud"],[CL,GL,"Quicksilver"],[BE,BE,"Warmog's Armor"],[BE,GL,"Striker's Flail"],[GL,GL,"Thief's Gloves"],
+[SP,BO,"Classical Emblem"],[SP,VE,"Heartsteel Emblem"],[SP,BE,"Illbeats Emblem"],[SP,CL,"Ionic Spark Emblem"],[SP,RO,"K/DA Emblem"],[SP,SW,"Pentakill Emblem"],[SP,GL,"Rock Emblem"],[SP,TE,"Beach Pop Emblem"],[SP,SP,"Tactician's Crown"],
+[PA,RO,"Arcanist Emblem"],[PA,BE,"Frontman Emblem"],[PA,BO,"Swiftstriker Emblem"],[PA,VE,"Bodyguard Emblem"],[PA,SW,"Hitmaker Emblem"],[PA,CL,"Slayer Emblem"],[PA,TE,"Prodigy Emblem"],[PA,GL,"Renegade Emblem"],[SP,PA,"Tactician's Cape"],[PA,PA,"Tactician's Shield"]];
+const have={};CMP.forEach(c=>have[c]=0);
+try{Object.assign(have,JSON.parse(localStorage.getItem('tftComp')||'{}'))}catch(e){}
+function usage(fr){const l=COMPS.filter(c=>c.items.includes(fr));return {n:l.length,carries:[...new Set(l.map(c=>c.carry))]}}
+function renderComp(){
+  $('#compPick').innerHTML=CMP.map((c,k)=>`<div class="cp${have[c]?' has':''}">${ii(tr(c),'ci')}<span>${esc(tr(c))}</span><button data-c="${k}" data-d="-1" aria-label="Retirer ${esc(tr(c))}">−</button><b>${have[c]}</b><button data-c="${k}" data-d="1" aria-label="Ajouter ${esc(tr(c))}">+</button></div>`).join('');
+  const tot=CMP.reduce((s,c)=>s+have[c],0);
+  const ok=REC.filter(([a,b])=>a===b?have[a]>=2:have[a]>=1&&have[b]>=1).map(r=>({r,fr:tr(r[2]),u:usage(tr(r[2]))})).sort((x,y)=>y.u.n-x.u.n||x.fr.localeCompare(y.fr,'fr'));
+  $('#craftTitle').textContent=tot?`Tu peux crafter ${ok.length} objet${ok.length>1?'s':''}`:'Ce que tu peux crafter';
+  $('#craft').innerHTML=!tot?`<div class="panel empty">Ajoute au moins deux composants à gauche.</div>`:ok.length?ok.map(x=>`<div class="cr" data-i="${esc(x.fr)}"><div class="crh">${ii(x.fr,'ci2')}<div><h3>${esc(x.fr)}</h3><div class="rc">${esc(tr(x.r[0]))} + ${esc(tr(x.r[1]))}</div></div></div><div class="n">${x.u.n}<small>compo${x.u.n>1?'s':''} méta</small></div>${x.u.n?`<div class="who">Va sur : <b>${esc(x.u.carries.slice(0,6).join(', '))}</b></div>`:''}</div>`).join(''):`<div class="panel empty">Pas encore de paire complète. Il te faut un 2e composant.</div>`;
+  try{localStorage.setItem('tftComp',JSON.stringify(have))}catch(e){}
+}
+function renderSheet(){
+  const base=CMP.slice(0,8),get=(a,b)=>REC.find(r=>(r[0]===a&&r[1]===b)||(r[0]===b&&r[1]===a));
+  $('#sheet').innerHTML=`<thead><tr><th></th>${base.map(c=>`<th>${ii(tr(c),'si')}${esc(tr(c))}</th>`).join('')}</tr></thead><tbody>${[...base,SP,PA].map(a=>`<tr><th>${ii(tr(a),'ci')}${esc(tr(a))}</th>${base.map(b=>{const r=get(a,b);if(!r)return'<td>–</td>';const fr=tr(r[2]);return `<td data-i="${esc(fr)}" class="${usage(fr).n?'hot':''}${a===b?' same':''}">${ii(fr,'si')}${esc(fr)}</td>`}).join('')}</tr>`).join('')}</tbody>`;
+}
+$('#compPick').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;const c=CMP[+b.dataset.c];have[c]=Math.max(0,Math.min(9,have[c]+ +b.dataset.d));renderComp()});
+$('#compClr').addEventListener('click',()=>{CMP.forEach(c=>have[c]=0);renderComp()});
+
+// ---------- double up ----------
+let duoMine='',duoEasy=false;
+function needs(c){const n={};c.items.forEach(fr=>{const r=REC.find(x=>tr(x[2])===fr);if(r){n[r[0]]=(n[r[0]]||0)+1;n[r[1]]=(n[r[1]]||0)+1}});return n}
+function duoPairs(){
+  const N=COMPS.map(needs),out=[];
+  for(let i=0;i<COMPS.length;i++)for(let j=i+1;j<COMPS.length;j++){
+    const a=COMPS[i],b=COMPS[j];if(a.carry===b.carry)continue;
+    if(duoMine&&a.name!==duoMine&&b.name!==duoMine)continue;
+    if(duoEasy&&a.diff!=='Easy'&&b.diff!=='Easy')continue;
+    const shared=a.units.filter(u=>b.units.includes(u));
+    const contest=CMP.reduce((s,c)=>s+Math.min(N[i][c]||0,N[j][c]||0),0);
+    out.push({a,b,shared,contest,score:(a.avg+b.avg)/2+.07*shared.length+.06*contest});
+  }
+  return out.sort((x,y)=>x.score-y.score);
+}
+function duoSide(c){const t=tierOf(c.avg);return `<div class="side2"><h3><span class="tier t${t}">${t}</span>${esc(c.name)}</h3><div class="tag">${esc(c.style)} · ${esc(DIFF[c.diff]||c.diff)} · ${c.avg.toFixed(2)} place moy.</div><div class="units">${c.items.map(i=>`<span data-i="${esc(i)}" class="chip i">${ii(i)}${esc(i)}</span>`).join('')}</div><div class="lbl" style="margin:0">Carry : ${esc(c.carry)}</div></div>`}
+function renderDuo(){
+  const s=$('#duoMine');if(s.options.length!==COMPS.length+1){s.innerHTML='<option value="">— Aucune, montre les meilleurs duos —</option>'+COMPS.map(c=>`<option>${esc(c.name)}</option>`).join('')}
+  s.value=COMPS.some(c=>c.name===duoMine)?duoMine:'';if(!s.value)duoMine='';
+  const l=duoPairs().slice(0,8);
+  $('#duoTitle').textContent=duoMine?`Meilleurs partenaires pour ${duoMine}`:'Meilleurs duos';
+  $('#duoList').innerHTML=l.length?l.map(p=>{const [x,y]=duoMine&&p.b.name===duoMine?[p.b,p.a]:[p.a,p.b];return `<div class="duo">${duoSide(x)}<div class="mid"><div><b>${((x.avg+y.avg)/2).toFixed(2)}</b>place moy.<br>du duo</div></div>${duoSide(y)}<div class="clash">Unités en commun : <b class="${p.shared.length?'bad':''}">${p.shared.length?esc(p.shared.join(', ')):'aucune'}</b> · Composants disputés : <b class="${p.contest>2?'bad':''}">${p.contest}</b></div></div>`}).join(''):`<div class="panel empty">Aucun duo avec ce filtre.</div>`;
+}
+$('#duoMine').addEventListener('change',e=>{duoMine=e.target.value;renderDuo();pushPresence()});
+
+// ---------- duo en direct ----------
+let ROOM=null,LIVE=null,livePeers=[];
+try{$('#nick').value=localStorage.getItem('tftNick')||'';$('#code').value=localStorage.getItem('tftCode')||''}catch(e){}
+const cleanCode=v=>String(v).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
+const strArr=a=>Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,30).map(x=>x.slice(0,40)):[];
+function pushPresence(){
+  if(!LIVE)return;
+  LIVE.presence({n:($('#nick').value||'Joueur').slice(0,20),c:duoMine||'',u:[...sel.u].slice(0,30),i:[...sel.i].slice(0,30)}).catch(()=>{});
+}
+function renderLive(){
+  const body=$('#liveBody');
+  if(!LIVE){body.innerHTML='';return}
+  const others=livePeers.filter(p=>!p.sameTab&&p.kind==='viewer');
+  if(!others.length){body.innerHTML=`<div class="mate"><span class="tag">Salon <b>${esc(LIVE.name.slice(4))}</b> · en attente de ton pote… Donne-lui ce code.</span></div>`;return}
+  body.innerHTML=others.map(p=>{
+    const pr=p.presence||{},n=typeof pr.n==='string'?pr.n.slice(0,20):'Ton pote',c=typeof pr.c==='string'?pr.c.slice(0,60):'',u=strArr(pr.u),it=strArr(pr.i);
+    const shared=u.filter(x=>sel.u.has(x)),sharedI=it.filter(x=>sel.i.has(x));
+    const comp=COMPS.find(x=>x.name===c),mine=COMPS.find(x=>x.name===duoMine);
+    const want=comp?comp.units.filter(x=>!u.includes(x)):[];
+    return `<div class="mate"><h3>${esc(n)}${p.isMe?' (ton autre onglet)':''}</h3>
+    <div class="tag">Compo : <b>${c?esc(c):'pas encore choisie'}</b>${comp&&mine&&comp.carry===mine.carry?' · même carry que toi !':''}</div>
+    <div><div class="lbl">Ses unités</div><div class="units">${u.length?u.map(x=>`<span class="chip u${sel.u.has(x)?' hit':''}">${esc(x)}</span>`).join(''):'<span class="tag">aucune</span>'}</div></div>
+    <div><div class="lbl">Ses objets</div><div class="units">${it.length?it.map(x=>`<span data-i="${esc(x)}" class="chip i${sel.i.has(x)?' hit':''}">${ii(x)}${esc(x)}</span>`).join(''):'<span class="tag">aucun</span>'}</div></div>
+    ${shared.length||sharedI.length?`<div class="warn">Vous visez tous les deux : ${esc([...shared,...sharedI].join(', '))}</div>`:''}
+    ${want.length?`<div class="tag">Il lui manque : <b>${esc(want.join(', '))}</b> — envoie-lui si tu les tombes.</div>`:''}</div>`}).join('');
+}
+async function joinLive(){
+  const code=cleanCode($('#code').value);if(code.length<3){$('#liveState').textContent='code trop court (3 caractères min)';return}
+  $('#code').value=code;try{localStorage.setItem('tftCode',code);localStorage.setItem('tftNick',$('#nick').value)}catch(e){}
+  if(!ROOM){$('#liveState').textContent='connexion…';ROOM=await claude.use('room')}
+  if(!ROOM){$('#liveState').textContent='indisponible';$('#liveBody').innerHTML=IS_EXE()?`<div class="warn">Le duo en direct marche dans la version Claude de l'appli (claude.ai), pas dans le .exe.</div>`:`<div class="warn">Le duo en direct ne marche pas ici. Ton pote doit être connecté à Claude et avoir été invité par e-mail (pas seulement avec le lien public).</div>`;return}
+  try{
+    if(LIVE){await LIVE.leave().catch(()=>{});LIVE=null}
+    LIVE=await ROOM.join('tft-'+code);
+    LIVE.onPeers(ch=>{livePeers=ch.peers;renderLive()},()=>{$('#liveState').textContent='déconnecté';$('#liveState').classList.remove('on')});
+    $('#liveState').textContent='connecté · '+code;$('#liveState').classList.add('on');$('#joinBtn').textContent='Changer de salon';
+    pushPresence();renderLive();
+  }catch(e){LIVE=null;$('#liveState').textContent='impossible de rejoindre';$('#liveBody').innerHTML=`<div class="warn">Connexion refusée. Ton pote doit être connecté à Claude et invité par e-mail sur l'appli.</div>`}
+}
+$('#joinBtn').addEventListener('click',joinLive);
+$('#mkCode').addEventListener('click',()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let k=0;k<5;k++)s+=a[Math.floor(Math.random()*a.length)];$('#code').value=s});
+$('#nick').addEventListener('change',()=>{try{localStorage.setItem('tftNick',$('#nick').value)}catch(e){}pushPresence()});
+$('#duoFilter').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('#duoFilter').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));duoEasy=!!b.dataset.v;renderDuo()});
+
+// ---------- économie ----------
+let gold=30,ecoMode='fast';
+try{const e=JSON.parse(localStorage.getItem('tftEco')||'{}');if(typeof e.g==='number')gold=e.g;if(e.m)ecoMode=e.m}catch(e){}
+const PLAN={fast:[["2-1","Niveau 4"],["2-5","Niveau 5"],["3-2","Niveau 6"],["4-1","Niveau 7 (ou 3-5 si board fort)"],["4-2","Niveau 8 puis roll pour tes 4 coûts"],["5-1+","Niveau 9 si stable et riche"]],
+reroll:[["2-1","Niveau 4, garde les copies de ta carry"],["3-1 / 3-2","Monte au niveau de ta compo (5, 6 ou 7)"],["Ensuite","Slow roll : roll seulement l'or au-dessus de 50"],["3 étoiles","Quand tes carrys sont 3★, monte niveau 8"]]};
+function renderEco(){
+  gold=Math.max(0,Math.min(100,gold));$('#gOut').textContent=gold;$('#gRange').value=gold;
+  const int=Math.min(5,Math.floor(gold/10)),free=gold>=50?gold-50:gold%10,next=gold>=50?0:10-gold%10;
+  $('#ecoRes').innerHTML=`<div><b>+${int}</b><span>intérêts au prochain round</span></div><div><b>${free}</b><span>or dépensable sans perdre d'intérêt</span></div><div><b>${Math.floor(free/2)}</b><span>refresh possibles « gratuits »</span></div><div><b>${next?'+'+next:'max'}</b><span>${next?'or pour le palier suivant':'intérêts au maximum'}</span></div>`;
+  let v;
+  if(gold===50)v='Pile 50 : intérêts au max. Garde-les, ne dépense que ce qui dépasse.';
+  else if(gold>50)v=ecoMode==='reroll'?`Slow roll : tu peux roll ${Math.floor((gold-50)/2)} fois en restant à 50.`:`Tu es au max des intérêts. Dépense les ${gold-50} en trop (XP ou roll) selon le stage.`;
+  else if(next<=2)v=`Plus que ${next} or pour +1 intérêt : n'achète rien de non essentiel.`;
+  else v=`Garde ton or et monte vers ${Math.min(50,Math.ceil((gold+1)/10)*10)}, sauf si tu perds trop de PV.`;
+  $('#verdict').textContent=v;
+  $('#planTitle').textContent=ecoMode==='fast'?'Repères Fast 8':'Repères Reroll';
+  $('#planList').innerHTML=PLAN[ecoMode].map(([s,t])=>`<div><b>${s}</b><span>${t}</span></div>`).join('');
+  $('#ecoPlan').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===ecoMode));
+  try{localStorage.setItem('tftEco',JSON.stringify({g:gold,m:ecoMode}))}catch(e){}
+}
+$('#gMinus').addEventListener('click',()=>{gold--;renderEco()});
+$('#gPlus').addEventListener('click',()=>{gold++;renderEco()});
+$('#gRange').addEventListener('input',e=>{gold=+e.target.value;renderEco()});
+$('#ecoPlan').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ecoMode=b.dataset.v;renderEco()});
+
+
+// ---------- board ----------
+const KC={1:'#a0a4b0',2:'#1bc660',3:'#1a8ce8',4:'#c440da',5:'#ffb93b',7:'#ff6fae'};
+let BC=null,BPOS=null,BSEL=null,lastFocus=null;
+function cellIdx(cell){const r=Math.floor((cell-1)/7),c=(cell-1)%7;return (3-r)*7+c}
+function defPos(c){
+  const PP=TD&&TD.P;if(PP){const PX={};for(const k in PP)PX[nk(k)]=PP[k];const cand=[];
+    c.units.forEach(u=>{const L=PX[nk(u)]||[];L.forEach(([cell,p])=>cand.push([u,cellIdx(cell),p*(u===c.carry?1.6:1)]))});
+    cand.sort((a,b)=>b[2]-a[2]);const pos={},used=new Set();
+    for(const [u,i] of cand){if(pos[u]!=null||used.has(i))continue;pos[u]=i;used.add(i)}
+    const free=[3,2,4,1,5,0,6,10,9,11,8,12,7,13,24,23,25,22,26,21,27,17,16,18,15,19,14,20].filter(i=>!used.has(i));
+    c.units.forEach(u=>{if(pos[u]==null)pos[u]=free.shift()});return pos}
+  return defPos0(c)}
+function defPos0(c){const p={};p[c.carry]=21;const front=[3,2,4,1,5,0,6],mid=[10,9,11,8,12],back=[22,23,27,26,24,25];const rest=c.units.filter(u=>u!==c.carry);const slots=[...front,...mid,...back];rest.forEach((u,k)=>p[u]=slots[k]);return p}
+function openBoard(name){
+  BC=COMPS.find(c=>c.name===name);if(!BC)return;
+  try{BPOS=JSON.parse(localStorage.getItem('tftBoard:'+name)||'null')}catch(e){BPOS=null}
+  if(!BPOS||!BC.units.every(u=>typeof BPOS[u]==='number'))BPOS=defPos(BC);
+  BSEL=null;STAGE=2;renderStageSeg();$('#bTitle').textContent=BC.name+' · '+BC.style;
+  $('#bStars').innerHTML=BC.units.map(u=>uchip(BC,u)).join('');
+  lastFocus=document.activeElement;$('#boardOv').hidden=false;drawBoard();$('#bClose').focus();
+}
+let STAGE=2;
+function stagePlan(c){const m=/Reroll niv\. (\d)/.exec(c.style),n=c.units.length;
+  if(m){const L=+m[1];return [{t:'Début',s:'Stage 2 · niv. 4',k:4},{t:'Milieu',s:'Stage 3 · niv. '+L+' (reroll)',k:Math.min(L,n)},{t:'Fin',s:'Stage 4+ · niv. 8',k:n}]}
+  return [{t:'Début',s:'Stage 2 · niv. 5',k:Math.min(5,n)},{t:'Milieu',s:'Stage 3-4 · niv. 7',k:Math.min(7,n)},{t:'Fin',s:(/9/.test(c.style)?'Stage 5 · niv. 9':'Stage 4-2+ · niv. 8'),k:n}]}
+function stageUnits(c,k){if(k>=c.units.length)return c.units.slice();const others=c.units.filter(u=>u!==c.carry).sort((a,b)=>(COST[a]||9)-(COST[b]||9));return [c.carry,...others.slice(0,k-1)]}
+function renderStageSeg(){const P=stagePlan(BC);$('#stageSeg').innerHTML=P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===STAGE}">${p.t} <small style="opacity:.7">${esc(p.s)}</small></button>`).join('');
+  const p=P[STAGE];$('#stageHint').textContent=STAGE<2?`${p.k} unités sur le plateau : ta carry et les unités les moins chères de la compo. Complète avec ce que tu as de plus fort si tu n'as pas tout.`:'Board final de la compo.'}
+function drawBoard(){
+  const keep=new Set(stageUnits(BC,stagePlan(BC)[STAGE].k));const HOLD=holders(BC,BPOS);
+  const at={};for(const u in BPOS)if(keep.has(u))at[BPOS[u]]=u;
+  let html='';for(let r=0;r<4;r++){html+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const i=r*7+col,u=at[i];
+    if(u){const k=COST[u]||0,s=stars(BC,u),ini=u.replace(/[^A-Za-zÀ-ÿ]/g,'').slice(0,2);
+      html+=`<button data-u="${esc(u)}" class="hex u${BSEL===u?' selh':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u)}, ${s} étoiles"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u)}</span>${HOLD[u]?`<span class="it">${HOLD[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
+    else html+=`<button class="hex" data-h="${i}" aria-label="Case vide"></button>`}html+='</div>'}
+  $('#board').innerHTML=html;
+}
+$('#stageSeg').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(!b)return;STAGE=+b.dataset.st;renderStageSeg();drawBoard()});
+$('#board').addEventListener('click',e=>{const b=e.target.closest('.hex');if(!b)return;const i=+b.dataset.h;const at={};for(const u in BPOS)at[BPOS[u]]=u;const u=at[i];
+  if(BSEL){if(u&&u!==BSEL)BPOS[u]=BPOS[BSEL];BPOS[BSEL]=i;BSEL=null;try{localStorage.setItem('tftBoard:'+BC.name,JSON.stringify(BPOS))}catch(e){}}
+  else if(u)BSEL=u;drawBoard()});
+function closeBoard(){$('#boardOv').hidden=true;BSEL=null;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+$('#bClose').addEventListener('click',closeBoard);
+$('#boardOv').addEventListener('click',e=>{if(e.target.id==='boardOv')closeBoard()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#boardOv').hidden)closeBoard()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-board]');if(b)openBoard(b.dataset.board)});
+
+
+// ---------- mon board (builder) ----------
+const ALLCH=[...new Set(Object.keys(COST).filter(n=>n!=='Nunu & Willump'))].sort((a,b)=>COST[a]-COST[b]||a.localeCompare(b,'fr'));
+const ALLITEMS=[...new Set(REC.map(r=>tr(r[2])))].sort((a,b)=>a.localeCompare(b,'fr'));
+let MB={name:'',units:{}},PSEL=null,USEL=null,palCost=0,SAVED=[];
+try{MB=JSON.parse(localStorage.getItem('tftMB')||'null')||MB;SAVED=JSON.parse(localStorage.getItem('tftSaved')||'[]')}catch(e){}
+const okU=o=>{const r={};if(o&&typeof o==='object')for(const k in o){const u=o[k],i=+k;if(i>=0&&i<28&&u&&typeof u.n==='string')r[i]={n:u.n.slice(0,30),s:[1,2,3].includes(u.s)?u.s:2,it:Array.isArray(u.it)?u.it.filter(x=>typeof x==='string').slice(0,3):[]}}return r};
+if(!MB||typeof MB!=='object')MB={name:'',units:{}};MB={name:String(MB.name||'').slice(0,30),units:okU(MB.units)};if(!Array.isArray(SAVED))SAVED=[];SAVED=SAVED.filter(b=>b&&typeof b.name==='string').map(b=>({name:b.name.slice(0,30),units:okU(b.units)}));
+function mbStore(){try{localStorage.setItem('tftMB',JSON.stringify(MB));localStorage.setItem('tftSaved',JSON.stringify(SAVED))}catch(e){}}
+function renderPal(){const q=norm($('#palQ').value);$('#pal').innerHTML=ALLCH.filter(n=>(!palCost||COST[n]===palCost)&&(!q||norm(n).includes(q))).map(n=>`<button style="--kc:${KC[COST[n]]}" class="${PSEL===n?'on':''}" data-ch="${esc(n)}">${av(n)}${esc(n)}</button>`).join('')||'<span class="tag">Aucun</span>'}
+function hexHTML(i,u){if(!u)return `<button class="hex" data-h="${i}" aria-label="Case vide"></button>`;const k=COST[u.n]||0,ini=u.n.replace(/[^A-Za-zÀ-ÿ]/g,'').slice(0,2);
+  return `<button data-u="${esc(u.n)}" class="hex u${USEL===i?' selh':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u.n)}, ${u.s} étoiles"><img class="hp" src="${pic(u.n)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${u.s}">${starTxt(u.s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u.n)}</span>${u.it&&u.it.length?`<span class="it">${u.it.map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
+function recFor(n){if(!TD||!TD.R)return[];for(const k in TD.R)if(nk(k)===nk(n))return TD.R[k];return[]}
+const embTrait=x=>{const m=/^Emblème (?:de |d'|d’)(.+)$/.exec(x);return m?m[1]:null};
+function renderTraits(){const box=$('#mbTraits');if(!TD){return}const cnt={},seen=new Set();
+  for(const u of Object.values(MB.units)){const hit=UIX[nk(u.n)];if(hit&&!seen.has(nk(u.n))){seen.add(nk(u.n));(hit[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1)}
+    (u.it||[]).forEach(x=>{const t=embTrait(x);if(t)cnt[t]=(cnt[t]||0)+1})}
+  const rows=Object.entries(cnt).map(([t,n])=>{const T=TD.T[t];const bp=T?[...new Set(T.b.map(b=>b[0]).filter(x=>x>0))].sort((a,b)=>a-b):[];const reached=bp.filter(x=>n>=x);const tier=reached.length;const next=bp.find(x=>x>n);return {t,n,bp,tier,max:bp.length,next,uniq:T&&T.ty==='unique'}})
+   .sort((a,b)=>(b.tier>0)-(a.tier>0)||b.tier/Math.max(1,b.max)-a.tier/Math.max(1,a.max)||b.n-a.n);
+  box.innerHTML=rows.length?rows.map(r=>{const cls=r.tier===0?'off':r.tier>=r.max?'max':r.tier>=2?'mid':'on';return `<div class="trw ${cls}" data-tr="${esc(r.t)}"><b>${r.n}</b><span>${esc(r.t)}</span><small>${r.bp.length?r.bp.map(x=>x<=r.n?`<em>${x}</em>`:x).join(' · '):''}</small></div>`}).join(''):'<p class="hint">Pose des champions pour voir les types actifs.</p>'}
+function renderMB(){
+  let html='';for(let r=0;r<4;r++){html+=`<div class="brow${r%2?' odd':''}">`;for(let c=0;c<7;c++){const i=r*7+c;html+=hexHTML(i,MB.units[i])}html+='</div>'}
+  $('#myBoard').innerHTML=html;const n=Object.keys(MB.units).length;$('#bCount').textContent=n+' unité'+(n>1?'s':'');$('#bName').textContent=MB.name||'Mon board';
+  const u=USEL!=null?MB.units[USEL]:null;
+  if(!u){$('#edT').textContent='Unité';$('#edBody').innerHTML='<p class="hint">Clique une unité posée pour régler ses étoiles et ses objets. Puis clique une case vide pour la déplacer.</p>'}
+  else{$('#edT').textContent=u.n;
+    const opts=k=>`<select data-it="${k}" aria-label="Objet ${k+1}"><option value="">— Objet ${k+1} —</option>${ALLITEMS.map(x=>`<option${u.it[k]===x?' selected':''}>${esc(x)}</option>`).join('')}</select>`;
+    let rec=[];try{rec=recFor(u.n)}catch(e){}
+    $('#edBody').innerHTML=`<div class="lbl">Étoiles</div><div class="sbtn">${[1,2,3].map(s=>`<button data-s="${s}" aria-pressed="${u.s===s}">${starTxt(s)}</button>`).join('')}</div><div class="lbl" style="margin-top:14px">Objets</div>${[0,1,2].map(opts).join('')}${rec.length?`<div class="lbl" style="margin-top:14px">Objets suggérés (MetaTFT)</div><div class="sugg">${rec.map(x=>`<button data-add="${esc(x)}" data-i="${esc(x)}" title="Ajouter">${ii(x)||''}<span>${esc(x)}</span></button>`).join('')}</div>`:''}<div class="row" style="margin-top:12px"><button class="ghost" id="uDel">Retirer du plateau</button></div>`}
+  try{renderTraits()}catch(e){}
+  $('#savedList').innerHTML=SAVED.map((b,k)=>`<div><button class="ld" data-ld="${k}">${esc(b.name)} <span class="cnt">· ${Object.keys(b.units).length}</span></button><button class="x2" data-del="${k}" aria-label="Supprimer ${esc(b.name)}">×</button></div>`).join('')||'<span class="tag">Aucun board sauvegardé.</span>';
+  mbStore();
+}
+$('#pal').addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;PSEL=PSEL===b.dataset.ch?null:b.dataset.ch;USEL=null;renderPal();renderMB()});
+$('#palQ').addEventListener('input',renderPal);
+$('#palCost').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;palCost=+b.dataset.v;$('#palCost').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderPal()});
+$('#myBoard').addEventListener('click',e=>{const b=e.target.closest('.hex');if(!b)return;const i=+b.dataset.h,u=MB.units[i];
+  if(PSEL){MB.units[i]={n:PSEL,s:2,it:[]};USEL=i;PSEL=null;renderPal()}
+  else if(USEL!=null&&USEL!==i){const a=MB.units[USEL];if(u)MB.units[USEL]=u;else delete MB.units[USEL];MB.units[i]=a;USEL=null}
+  else USEL=u?(USEL===i?null:i):null;
+  renderMB()});
+$('#edBody').addEventListener('click',e=>{const u=MB.units[USEL];if(!u)return;const ad=e.target.closest('[data-add]');if(ad){if(u.it.length<3&&!u.it.includes(ad.dataset.add)){u.it.push(ad.dataset.add);renderMB()}return}const s=e.target.closest('[data-s]');if(s){u.s=+s.dataset.s;renderMB()}if(e.target.id==='uDel'){delete MB.units[USEL];USEL=null;renderMB()}});
+$('#edBody').addEventListener('change',e=>{const u=MB.units[USEL];const sl=e.target.closest('[data-it]');if(!u||!sl)return;u.it[+sl.dataset.it]=sl.value;u.it=u.it.filter(Boolean).slice(0,3);renderMB()});
+$('#bClear').addEventListener('click',()=>{MB={name:'',units:{}};USEL=null;renderMB()});
+$('#bSave').addEventListener('click',()=>{const nm=($('#bSaveName').value||MB.name||'Board '+(SAVED.length+1)).trim().slice(0,30);MB.name=nm;const k=SAVED.findIndex(b=>b.name===nm),copy=JSON.parse(JSON.stringify(MB));if(k>=0)SAVED[k]=copy;else SAVED.unshift(copy);SAVED=SAVED.slice(0,30);$('#bSaveName').value='';renderMB()});
+$('#savedList').addEventListener('click',e=>{const l=e.target.closest('[data-ld]'),d=e.target.closest('[data-del]');if(l){MB=JSON.parse(JSON.stringify(SAVED[+l.dataset.ld]));USEL=null;renderMB()}if(d){SAVED.splice(+d.dataset.del,1);renderMB()}});
+$('#bCopy').addEventListener('click',()=>{if(!BC)return;MB={name:BC.name,units:{}};for(const u of BC.units){const i=BPOS[u];if(typeof i==='number')MB.units[i]={n:u,s:stars(BC,u),it:u===BC.carry?[...BC.items]:[]}}USEL=null;closeBoard();show('build');renderMB()});
+renderPal();renderMB();
+
+
+// ---------- infobulles (données du jeu) ----------
+let TD=null;const UIX={},IIX={};
+function fillTD(to,from){for(const k of ['A','TR','R','P']){const v=to[k];if((!v||!Object.keys(v).length)&&from&&from[k])to[k]=from[k]}}
+const nk=s=>norm(String(s).replace('&','et'));
+fetch('tftdata.json').then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.U)return;if(TD&&TD.U){fillTD(TD,d);try{afterTD()}catch(e){}return}TD=d;for(const [n,u] of Object.entries(d.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(d.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}try{renderMB()}catch(e){}try{afterTD()}catch(e){}}).catch(()=>{});
+const hl=s=>esc(s||'').replace(/(?<![#\d])(\d+(?:,\d+)?(?:\/\d+(?:,\d+)?)*(?:\s?%)?)/g,'<span class="v">$1</span>');
+function recipeOf(fr){const en=EN[fr]||fr;const r=REC.find(x=>x[2]===en||tr(x[2])===fr);return r?tr(r[0])+' + '+tr(r[1]):''}
+function tipUnit(name){const hit=UIX[nk(name)];if(!hit)return '';const [n,u]=hit;
+  const trs=(u.t||[]).map(t=>{const T=TD.T[t];const bp=T&&T.b.length?' ('+[...new Set(T.b.map(b=>b[0]).filter(x=>x>0))].join('/')+')':'';return `<b>${esc(t)}</b>${esc(bp)}`}).join(' · ');
+  return `<div class="th" style="--kc:${KC[u.c]||'#666'}"><img src="${pic(name)}" alt="" onerror="this.remove()"><div><h4>${esc(n)}</h4><div class="sub">${u.c} PO · ${esc((u.t||[]).join(' · '))}</div></div></div>
+  <div class="ab">${esc(u.an||'')}</div><p>${hl(u.ad)}</p>
+  ${u.ul?`<div class="ul"><b>Pour le débloquer :</b> ${esc(u.ul)}</div>`:''}
+  ${trs?`<div class="tr">Types : ${trs}</div>`:''}${recHTML(n)}`}
+function tipTrait(t){const T=TD&&TD.T[t];if(!T)return '';return `<div class="th"><div><h4>${esc(t)}</h4></div></div>${T.d?`<p>${hl(T.d)}</p>`:''}${T.b.filter(b=>b[0]>0).map(b=>`<p>${hl(b[1])}</p>`).join('')}`}
+function tipItem(name){const hit=IIX[nk(name)]||IIX[nk(EN[name]||'')];if(!hit)return '';const [n,i]=hit;const rc=recipeOf(name);
+  return `<div class="th">${ii(name,'tipi')||''}<div><h4>${esc(n)}</h4>${rc?`<div class="sub">${esc(rc)}</div>`:''}</div></div>${i.s?`<div class="st">${esc(i.s)}</div>`:''}<p>${hl(i.d)}</p>`}
+const TIP=$('#tip');let tipEl=null;
+function placeTip(x,y){const r=TIP.getBoundingClientRect();let L=x+16,T=y+16;if(L+r.width>innerWidth-8)L=x-r.width-16;if(T+r.height>innerHeight-8)T=Math.max(8,innerHeight-r.height-8);TIP.style.left=Math.max(8,L)+'px';TIP.style.top=T+'px'}
+document.addEventListener('mouseover',e=>{if(!TD||DRAG)return;const el=e.target.closest('[data-u],[data-i],[data-ch],[data-tr],[data-ag]');if(!el){if(tipEl){TIP.hidden=true;tipEl=null}return}if(el===tipEl)return;
+  const html=el.dataset.ag?tipAug(el.dataset.ag):el.dataset.tr?tipTrait(el.dataset.tr):el.dataset.i?tipItem(el.dataset.i):tipUnit(el.dataset.u||el.dataset.ch);if(!html){TIP.hidden=true;tipEl=null;return}
+  tipEl=el;TIP.innerHTML=html;TIP.hidden=false;placeTip(e.clientX,e.clientY)});
+document.addEventListener('mousemove',e=>{if(tipEl&&!TIP.hidden)placeTip(e.clientX,e.clientY)});
+document.addEventListener('scroll',()=>{TIP.hidden=true;tipEl=null},true);
+
+// ---------- glisser-déposer sur les plateaux ----------
+let DRAG=null,justDragged=false;
+function ghost(name){const g=document.createElement('div');g.className='dragghost';g.innerHTML=`<img src="${pic(name)}" alt="" onerror="this.replaceWith(document.createTextNode(this.dataset.n||''))">`;g.querySelector('img').dataset.n=name;document.body.appendChild(g);return g}
+function hexAt(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('.hex')}
+document.addEventListener('pointerdown',e=>{if(e.button!==0)return;
+  const hex=e.target.closest('#board .hex.u, #myBoard .hex.u');const pal=e.pointerType==='mouse'&&e.target.closest('#pal [data-ch]');
+  if(!hex&&!pal)return;
+  DRAG={src:hex?'hex':'pal',board:hex?hex.closest('.board').id:'myBoard',from:hex?+hex.dataset.h:null,name:hex?hex.dataset.u:pal.dataset.ch,x:e.clientX,y:e.clientY,on:false,el:hex,g:null,over:null};
+});
+document.addEventListener('pointermove',e=>{if(!DRAG)return;
+  if(!DRAG.on){if(Math.hypot(e.clientX-DRAG.x,e.clientY-DRAG.y)<6)return;DRAG.on=true;DRAG.g=ghost(DRAG.name);document.body.classList.add('dragging');TIP.hidden=true;tipEl=null;if(DRAG.el)DRAG.el.classList.add('dragsrc')}
+  e.preventDefault();DRAG.g.style.left=e.clientX+'px';DRAG.g.style.top=e.clientY+'px';
+  const h=hexAt(e.clientX,e.clientY);const ok=h&&h.closest('.board')&&h.closest('.board').id===DRAG.board?h:null;
+  if(DRAG.over&&DRAG.over!==ok)DRAG.over.classList.remove('dropok');if(ok)ok.classList.add('dropok');DRAG.over=ok});
+function endDrag(e){if(!DRAG)return;const d=DRAG;DRAG=null;document.body.classList.remove('dragging');if(d.g)d.g.remove();if(d.over)d.over.classList.remove('dropok');if(d.el)d.el.classList.remove('dragsrc');
+  if(!d.on)return;justDragged=true;setTimeout(()=>justDragged=false,0);
+  const h=e&&hexAt(e.clientX,e.clientY);if(!h||!h.closest('.board')||h.closest('.board').id!==d.board)return;const to=+h.dataset.h;
+  if(d.board==='board'){const at={};for(const u in BPOS)at[BPOS[u]]=u;const v=at[to];if(v&&v!==d.name)BPOS[v]=d.from;BPOS[d.name]=to;BSEL=null;try{localStorage.setItem('tftBoard:'+BC.name,JSON.stringify(BPOS))}catch(x){}drawBoard()}
+  else if(d.src==='pal'){MB.units[to]={n:d.name,s:2,it:[]};USEL=to;PSEL=null;renderPal();renderMB()}
+  else{if(d.from===to)return;const a=MB.units[d.from],b=MB.units[to];if(b)MB.units[d.from]=b;else delete MB.units[d.from];MB.units[to]=a;USEL=to;renderMB()}}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',()=>endDrag(null));
+document.addEventListener('click',e=>{if(justDragged){e.stopPropagation();e.preventDefault()}},true);
+
+// ---------- version PC (.exe) : données live MetaTFT ----------
+const IS_EXE=()=>!!(window.pywebview&&window.pywebview.api);
+function useLive(d){if(!d||!d.ok&&!d.meta)return;
+  if(d.td&&d.td.U){if(TD)fillTD(d.td,TD);TD=d.td;for(const k in UIX)delete UIX[k];for(const k in IIX)delete IIX[k];
+    for(const [n,u] of Object.entries(TD.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(TD.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}}
+  try{renderMB()}catch(e){}try{afterTD()}catch(e){}
+  if(d.meta&&d.meta.comps&&d.meta.comps.length>4){load(d.meta);if(d.offline)$('#meta').insertAdjacentText('beforeend',' · hors ligne (dernières données gardées)')}}
+function startLive(){if(!IS_EXE())return;$('#meta').insertAdjacentText('beforeend',' · mise à jour MetaTFT…');window.pywebview.api.get_live().then(useLive).catch(()=>{})}
+window.addEventListener('pywebviewready',startLive);
+
+// démarrage
+try{const s=JSON.parse(localStorage.getItem('tftSel')||'{}');(s.u||[]).forEach(u=>sel.u.add(u));(s.i||[]).forEach(i=>sel.i.add(i));(s.c||[]).forEach(i=>sel.c.add(i))}catch(e){}
+try{GAMES=JSON.parse(localStorage.getItem('tftGames')||'[]').filter(g=>g&&typeof g.p==='number')}catch(e){GAMES=[]}
+try{const t=localStorage.getItem('tftTab');if(t)show(t)}catch(e){}
+load(FALLBACK);
+CMP_READY=true;renderComp();renderSheet();renderDuo();renderEco();
+$('#saveNote').textContent='Sauvegardé sur cet appareil.';
+
+(async()=>{
+  const db=await claude.use('db');if(!db)return;
+  db.doc('meta/current').onSnapshot(s=>{if(s.exists){const d=s.data();if(d&&String(d.updated)>=String(META.updated))load(d)}},()=>{});
+  const user=await claude.use('user');const id=user?await user.id():null;
+  if(!id)return;
+  logRef=db.doc('data/users/'+id+'/tftlog');
+  try{const s=await logRef.get();const remote=(s.exists&&Array.isArray(s.data().games)?s.data().games:[]).filter(g=>g&&typeof g.p==='number'&&typeof g.t==='number'&&g.p>=1&&g.p<=8);
+    const seen=new Set(remote.map(g=>g.t));const merged=[...remote,...GAMES.filter(g=>!seen.has(g.t))].sort((a,b)=>a.t-b.t);
+    const changed=merged.length!==remote.length;GAMES=merged;renderLog();
+    $('#saveNote').textContent='Sauvegardé sur ton compte (tous tes appareils).';
+    if(changed)persist();
+  }catch(e){logRef=null}
+})();
+
+(async()=>{
+  try{const d=await claude.use('desktop');const st=await d?.install?.state?.();const b=$('#inst');
+    if(st==='available'){b.hidden=false;b.onclick=()=>d.install.request().catch(()=>{})}
+    else if(st==='installed'&&d.install.open){b.hidden=false;b.textContent='Ouvrir l\'appli';b.onclick=()=>d.install.open()}
+  }catch(e){}
+})();
+// ================= ajouts : tendances, augments, placement contre, objets de remplacement, overlay, paramètres =================
+// ---------- tendances (24 h vs 7 jours, MetaTFT) ----------
+function trendOf(c){if(!TD||!Array.isArray(TD.TR)||!TD.TR.length)return null;const S=new Set(c.units.map(nk));let best=null,bj=0;
+  for(const r of TD.TR){const R=[...new Set((r[0]||[]).map(nk))];const inter=R.filter(x=>S.has(x)).length;const j=inter/((S.size+R.length-inter)||1);if(j>bj){bj=j;best=r}}
+  return bj>=0.6?{d:+best[1]||0,nw:!!best[2]}:null}
+function trendHTML(c){const t=trendOf(c);if(!t)return '';let h='';
+  if(t.nw)h+=' <span class="tnd nw" title="Beaucoup plus jouée ces dernières 24 h">nouvelle</span>';
+  if(t.d>=0.05)h+=` <span class="tnd up" title="Place moyenne des dernières 24 h meilleure de ${t.d.toFixed(2)} qu'en moyenne sur 7 jours">▲ monte</span>`;
+  else if(t.d<=-0.05)h+=` <span class="tnd dn" title="Place moyenne des dernières 24 h moins bonne de ${(-t.d).toFixed(2)} qu'en moyenne sur 7 jours">▼ baisse</span>`;
+  return h}
+
+// ---------- augments ----------
+const RAR={1:'Argent',2:'Or',3:'Prismatique'};
+let AGR=0,AGC='';const AGX={};
+function agIndex(){for(const k in AGX)delete AGX[k];(TD&&TD.A||[]).forEach(a=>AGX[nk(a[0])]=a)}
+function agIcon(a,cls){return a[5]?`<img class="${cls||'agi'}" src="https://cdn.metatft.com/cdn-cgi/image/width=48,height=48,format=auto/https://cdn.metatft.com/file/metatft/augments/${encodeURIComponent(a[5])}.png" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'agb r${a[1]}'}))">`:`<span class="agb r${a[1]}"></span>`}
+function compTraits(c){const cnt={};if(!TD)return cnt;for(const u of c.units){const h=UIX[nk(u)];if(h)(h[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1)}
+  const out={};for(const [t,n] of Object.entries(cnt)){const T=TD.T[t];if(!T||T.ty==='unique')continue;const bp=T.b.map(b=>b[0]).filter(x=>x>0).sort((a,b)=>a-b);if(bp.length&&n>=bp[0])out[t]=n}return out}
+function augsFor(c,max){if(!TD||!TD.A)return[];const trs=compTraits(c),ord='SABCD',w=a=>Math.max(0,...a[4].map(t=>trs[t]||0));
+  const fit=TD.A.filter(a=>a[4].some(t=>trs[t])&&'SAB'.includes(a[2])).sort((x,y)=>ord.indexOf(x[2])-ord.indexOf(y[2])||w(y)-w(x));
+  const gen=TD.A.filter(a=>!a[4].length&&a[2]==='S'&&(a[6]||[]).includes('combat'));
+  return [...fit.slice(0,Math.max(2,max-2)),...gen].slice(0,max)}
+function agCard(a,hit){return `<div class="ag r${a[1]}${hit?' hit':''}" data-ag="${esc(a[0])}">${agIcon(a)}<span><b>${esc(a[0])}</b><small>${RAR[a[1]]}${a[4].length?' · '+esc(a[4].join(', ')):''}</small></span></div>`}
+function tipAug(n){const a=AGX[nk(n)];if(!a)return '';return `<div class="th">${agIcon(a,'tipi')}<div><h4>${esc(a[0])}</h4><div class="sub">${RAR[a[1]]} · tier ${a[2]}${a[4].length?' · '+esc(a[4].join(', ')):''}</div></div></div><p>${hl(a[3]).replace(/\n/g,'<br>')}</p>`}
+function renderAug(){const box=$('#agList'),s=$('#agComp');
+  if(s.options.length!==COMPS.length+1)s.innerHTML='<option value="">Pour toutes les compos</option>'+COMPS.map(c=>`<option>${esc(c.name)}</option>`).join('');
+  s.value=COMPS.some(c=>c.name===AGC)?AGC:'';if(!s.value)AGC='';
+  if(!TD||!TD.A||!TD.A.length){box.innerHTML='<div class="panel empty">Chargement des augments…</div>';$('#agFit').innerHTML='';return}
+  const q=norm($('#agQ').value||''),c=COMPS.find(x=>x.name===AGC),trs=c?compTraits(c):{};
+  const ok=a=>(!AGR||a[1]===AGR)&&(!q||norm(a[0]+' '+a[3]+' '+a[4].join(' ')).includes(q));
+  $('#agFit').innerHTML=c?`<div class="panel agfit"><h2>Pour ${esc(c.name)}</h2><p class="hint">Types actifs : ${Object.entries(trs).map(([t,n])=>`<b data-tr="${esc(t)}">${esc(t)} ${n}</b>`).join(' · ')||'aucun'}</p><div class="agg">${augsFor(c,10).filter(ok).map(a=>agCard(a,a[4].length>0)).join('')||'<span class="tag">Rien avec ce filtre.</span>'}</div></div>`:'';
+  const groups='SABCD'.split('').map(t=>[t,TD.A.filter(a=>a[2]===t&&ok(a))]).filter(g=>g[1].length);
+  box.innerHTML=groups.map(([t,l])=>`<div class="agrow"><div class="tier t${t}">${t}</div><div class="agg">${l.map(a=>agCard(a,c&&a[4].some(x=>trs[x]))).join('')}</div></div>`).join('')||'<div class="panel empty">Aucun augment trouvé.</div>'}
+$('#agR').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;AGR=+b.dataset.v;$('#agR').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderAug()});
+$('#agComp').addEventListener('change',e=>{AGC=e.target.value;renderAug()});
+$('#agQ').addEventListener('input',renderAug);
+
+// ---------- board : objets de remplacement, augments, placement contre ----------
+const MISS=new Set();const RCP=RCPm();
+function altFor(c,miss){const blocked=c.items.filter(i=>(RCP[i]||[]).some(x=>miss.has(x)));
+  const pool=[...recFor(c.carry),...COMPS.filter(x=>x.carry===c.carry).flatMap(x=>x.items)];
+  const alts=[...new Set(pool.map(tr))].filter(i=>!c.items.includes(i)&&RCP[i]&&!RCP[i].some(x=>miss.has(x)));
+  return {blocked,alts:alts.slice(0,5)}}
+function missHTML(miss,small){return CMP.map(x=>{const f=tr(x);return `<button data-cm="${esc(f)}" aria-pressed="${miss.has(f)}" title="${esc(f)}">${ii(f,'ci')||''}${small?'':`<span>${esc(f)}</span>`}</button>`}).join('')}
+function renderAlt(){const box=$('#altItems');$('#cMiss').innerHTML=missHTML(MISS);
+  if(!MISS.size){box.innerHTML=`<p class="hint" style="margin:6px 0 0">Je te dis quoi construire à la place sur ${esc(BC.carry)}.</p>`;return}
+  const {blocked,alts}=altFor(BC,MISS);
+  box.innerHTML=blocked.length?`<div class="altl"><span class="lbl">Bloqué :</span>${blocked.map(i=>`<span class="chip i off" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')}</div><div class="altl"><span class="lbl">À la place :</span>${alts.length?alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}<small class="rc2">${esc(RCP[i].join(' + '))}</small></span>`).join(''):'<span class="tag">Pas d\'alternative connue : garde tes composants pour plus tard.</span>'}</div>`:`<p class="hint" style="margin:6px 0 0">Aucun objet de ${esc(BC.carry)} n'utilise ce composant : rien à changer.</p>`}
+function renderBoardExtras(){if(!BC)return;renderAlt();
+  const l=augsFor(BC,6);$('#bAug').innerHTML=l.length?l.map(a=>`<span class="agc r${a[1]}" data-ag="${esc(a[0])}">${agIcon(a,'agi2')}${esc(a[0])}</span>`).join(''):'<span class="tag">Chargement…</span>';
+  $('#vsSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));$('#vsHint').textContent=''}
+const _openBoard=openBoard;openBoard=function(n){_openBoard(n);if(BC){MISS.clear();renderBoardExtras()}};
+$('#cMiss').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;const f=b.dataset.cm;MISS.has(f)?MISS.delete(f):MISS.add(f);renderAlt()});
+const VSH={jump:'Ta carry dans un coin du fond avec un tank juste à côté : les assassins atterrissent derrière ta ligne et tombent sur lui.',aoe:'Unités espacées d\'une case : un sort de zone n\'en touche qu\'une ou deux. Carry dans un coin.',back:'Carry au fond mais cachée derrière ton meilleur tank, du côté opposé à leur carry : il prend les tirs à sa place.','0':'Placement le plus joué sur MetaTFT pour chaque champion.'};
+function vsPlace(mode){return vsPlaceFor(BC,BPOS,mode)}
+function vsPlaceFor(c,base,mode){const row=i=>Math.floor(i/7),col=i=>i%7,carry=c.carry,cur={...base};
+  const others=c.units.filter(u=>u!==carry),fronts=others.filter(u=>row(cur[u]??0)<=1).sort((a,b)=>(COST[b]||0)-(COST[a]||0)),backs=others.filter(u=>!fronts.includes(u));
+  const side=col(cur[carry]??21)>=4?6:0,P={},used=new Set();const put=(u,i)=>{if(u==null||P[u]!=null||used.has(i))return false;P[u]=i;used.add(i);return true};
+  const fill=(list,slots)=>{for(const u of list){if(P[u]!=null)continue;for(const i of slots)if(put(u,i))break}};
+  const mir=l=>side?l.map(i=>row(i)*7+6-col(i)):l;
+  if(mode==='jump'){put(carry,21+side);put(fronts[0],mir([22])[0]);fill(fronts,[3,2,4,1,5,0,6,10,9,11]);fill(backs,mir([23,24,15,16,25,17]))}
+  else if(mode==='aoe'){put(carry,21+side);fill(fronts,[1,3,5,0,6,9,11,8,12]);fill(backs,mir([23,25,27,15,17,19]))}
+  else{const c=side?26:22;put(carry,c);put(fronts[0],c-7);fill(fronts,[3,2,4,1,5,0,6,10,9,11]);fill(backs,mir([24,25,23,16,17]))}
+  const free=[...Array(28).keys()].filter(i=>!used.has(i));c.units.forEach(u=>{if(P[u]==null)P[u]=free.shift()});return P}
+$('#vsSeg').addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(!b||!BC)return;const m=b.dataset.vs;
+  if(m==='0'){BPOS=defPos(BC);try{localStorage.removeItem('tftBoard:'+BC.name)}catch(x){}}else{BPOS=vsPlace(m);try{localStorage.setItem('tftBoard:'+BC.name,JSON.stringify(BPOS))}catch(x){}}
+  $('#vsSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#vsHint').textContent=VSH[m]+(m==='0'?'':' Tu peux encore déplacer les unités à la main.');drawBoard()});
+
+// ---------- overlay (fenêtre en jeu dans le .exe, mode compact ici) ----------
+const OVL=document.createElement('div');OVL.id='ovl';OVL.hidden=true;document.body.appendChild(OVL);
+let OVMODE=false,ovLast='';
+function ovState(){try{return JSON.parse(localStorage.getItem('tftOv')||'{}')||{}}catch(e){return{}}}
+function setOv(o){try{localStorage.setItem('tftOv',JSON.stringify(o))}catch(e){}renderOvl()}
+function enterOverlay(){OVMODE=true;document.body.classList.add('ovl');OVL.hidden=false;renderOvl()}
+function exitOverlay(){OVMODE=false;document.body.classList.remove('ovl');OVL.hidden=true}
+function openOverlay(){if(IS_EXE()){window.pywebview.api.toggle_overlay().then(s=>{if(!s)window.pywebview.api.toggle_overlay()}).catch(()=>{})}else enterOverlay()}
+function renderOvl(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o);
+  const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;
+  const P=stagePlan(c),st=Math.min(2,Math.max(0,o.st??1)),keep=new Set(stageUnits(c,P[st].k));
+  let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(e){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
+  const at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
+  let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
+    if(u){const s=stars(c,u);b+=`<div class="hex u" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span></span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
+  const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6);
+  OVL.innerHTML=`<div class="ovh"><select id="ovC" aria-label="Compo suivie">${COMPS.map(x=>`<option${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
+  <div class="seg" id="ovSt">${P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s)}</small></button>`).join('')}</div>
+  <div class="board ovbd">${b}</div>
+  <div class="lbl">Objets sur ${esc(c.carry)}</div><div class="units">${c.items.map(i=>`<span class="chip i${blocked.includes(i)?' off':''}" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')}</div>
+  ${miss.size&&blocked.length?`<div class="lbl">À la place</div><div class="units">${alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')||'<span class="tag">Garde tes composants.</span>'}</div>`:''}
+  <div class="lbl">Il me manque…</div><div class="cmiss sm">${missHTML(miss,true)}</div>
+  <div class="lbl">Augments conseillés</div><div class="agchips">${ag.map(a=>`<span class="agc r${a[1]}" data-ag="${esc(a[0])}">${esc(a[0])}</span>`).join('')||'<span class="tag">—</span>'}</div>
+  <p class="note">${IS_EXE()?'Ctrl + Maj + O pour cacher ou afficher.':'Mode compact. La vraie fenêtre au-dessus du jeu est dans l\'appli PC.'}</p>`}
+OVL.addEventListener('change',e=>{if(e.target.id==='ovC'){const o=ovState();setOv({...o,c:e.target.value,miss:[]})}});
+OVL.addEventListener('click',e=>{const o=ovState();const s=e.target.closest('[data-st]'),m=e.target.closest('[data-cm]');
+  if(s)setOv({...o,st:+s.dataset.st});else if(m){const l=new Set(o.miss||[]);l.has(m.dataset.cm)?l.delete(m.dataset.cm):l.add(m.dataset.cm);setOv({...o,miss:[...l]})}else if(e.target.id==='ovX')exitOverlay()});
+window.addEventListener('storage',e=>{if(OVMODE&&(!e.key||e.key==='tftOv'||e.key.startsWith('tftBoard:')))renderOvl()});
+setInterval(()=>{if(OVMODE){let v='';try{v=localStorage.getItem('tftOv')||'{}'}catch(e){}if(v!==ovLast)renderOvl()}},1500);
+$('#bFollow').addEventListener('click',()=>{if(!BC)return;setOv({c:BC.name,st:STAGE,miss:[...MISS]});closeBoard();openOverlay()});
+$('#ovBtn').addEventListener('click',openOverlay);$('#ovOpen').addEventListener('click',openOverlay);
+try{if(new URLSearchParams(location.search).get('overlay')==='1')enterOverlay()}catch(e){}
+window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w==='overlay')enterOverlay()}).catch(()=>{})}catch(e){}
+  $('#ovNote').textContent='Raccourci actif tant que TFT Coach est ouvert.'});
+
+// ---------- paramètres : liens externes + import Riot ----------
+$('#ovNote').textContent='Ici (navigateur), l\'overlay s\'affiche en mode compact dans cette page. La fenêtre toujours au-dessus du jeu et le raccourci marchent dans l\'appli PC (TFTCoach.exe).';
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-ext]');if(a&&IS_EXE()){e.preventDefault();window.pywebview.api.open_url(a.href)}});
+let RIOT={};try{RIOT=JSON.parse(localStorage.getItem('tftRiot')||'{}')||{}}catch(e){}
+$('#rId').value=RIOT.id||'';$('#rKey').value=RIOT.key||'';if(RIOT.reg)$('#rReg').value=RIOT.reg;
+$('#rShow').addEventListener('click',()=>{const k=$('#rKey');k.type=k.type==='password'?'text':'password';$('#rShow').textContent=k.type==='password'?'Afficher la clé':'Cacher la clé'});
+function matchComp(units){const S=new Set(units.map(nk));let best=null,bj=0;for(const c of COMPS){const C=new Set(c.units.map(nk));const inter=[...C].filter(x=>S.has(x)).length;const j=inter/((S.size+C.size-inter)||1);if(j>bj){bj=j;best=c}}return bj>=0.4?best.name:'Autre / flex'}
+$('#rGo').addEventListener('click',async()=>{const st=$('#rState');
+  RIOT={id:$('#rId').value.trim(),key:$('#rKey').value.trim(),reg:$('#rReg').value};try{localStorage.setItem('tftRiot',JSON.stringify(RIOT))}catch(e){}
+  if(!IS_EXE()){st.textContent='L\'import automatique marche dans l\'appli PC (TFTCoach.exe) : Riot bloque ces appels depuis une page web. Ici, note tes parties à la main dans « Mes parties ».';return}
+  if(!/#/.test(RIOT.id)){st.textContent='Écris ton Riot ID complet avec le #, par exemple Boriiaz#EUW.';return}
+  if(!RIOT.key){st.textContent='Colle ta clé API (RGAPI-…).';return}
+  const b=$('#rGo');b.disabled=true;st.textContent='Import en cours… (environ 10 secondes)';
+  try{const r=await window.pywebview.api.riot_import(RIOT.key,RIOT.id,RIOT.reg,+$('#rN').value);
+    if(!r||!r.ok){st.textContent=(r&&r.error)||'Import impossible.';return}
+    const ids=new Set(GAMES.map(g=>g.id).filter(Boolean)),tset=new Set(GAMES.map(g=>g.t));let add=0,skip=0;
+    for(const g of r.games){if(g.mode!=='standard'||ids.has(g.id)||tset.has(g.t)){skip++;continue}GAMES.push({t:g.t,c:matchComp(g.units.map(u=>u[0])),p:g.p,id:g.id});add++}
+    GAMES.sort((a,b)=>a.t-b.t);renderLog();persist();
+    st.textContent=`${add} partie${add>1?'s':''} ajoutée${add>1?'s':''} à « Mes parties »${skip?` · ${skip} ignorée${skip>1?'s':''} (déjà notées, ou Double Up / autre mode)`:''}.`}
+  catch(e){st.textContent='Import impossible : '+(e&&e.message||e)}finally{b.disabled=false}});
+
+function afterTD(){agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
+try{agIndex();renderAug()}catch(e){}
+// ================= ajouts v2 : objets sur le board, choix de compo avec portraits, panneau « Ce que j'ai », overlay complet, mises à jour =================
+// ---------- persos importants et leurs objets ----------
+function holders(c,pos){const H={},row=u=>Math.floor((pos&&pos[u]!=null?pos[u]:0)/7);H[c.carry]=c.items.slice(0,3);
+  const ok=u=>u!==c.carry&&recFor(u).length;
+  const tank=c.units.filter(u=>ok(u)&&row(u)<=1).sort((a,b)=>(COST[b]||0)-(COST[a]||0))[0];
+  const sec=c.units.filter(u=>ok(u)&&row(u)>=2).sort((a,b)=>(COST[b]||0)-(COST[a]||0))[0];
+  for(const u of [tank,sec])if(u)H[u]=recFor(u).map(tr).filter(x=>RCPm()[x]).slice(0,3);
+  return H}
+function recHTML(n){const l=recFor(n).map(tr).slice(0,4);if(!l.length)return '';const R=RCPm();
+  return `<div class="trec"><div class="lb">Objets conseillés</div>${l.map(x=>`<div class="ri">${ii(x,'rii')||'<i class="rii"></i>'}<span><b>${esc(x)}</b>${R[x]?`<small>${esc(R[x].join(' + '))}</small>`:''}</span></div>`).join('')}</div>`}
+
+// ---------- menus de compo avec le portrait de la carry ----------
+function compOf(v){return COMPS.find(x=>x.name===v)}
+function enhanceSel(sel){if(!sel||sel.dataset.pk)return;sel.dataset.pk='1';
+  const w=document.createElement('div');w.className='cpk';sel.parentNode.insertBefore(w,sel);w.appendChild(sel);sel.classList.add('cpk-n');
+  const b=document.createElement('button');b.type='button';b.className='cpk-b';b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-label',sel.getAttribute('aria-label')||'Compo');w.insertBefore(b,sel);
+  const l=document.createElement('div');l.className='cpk-l';l.hidden=true;l.setAttribute('role','listbox');w.appendChild(l);
+  const img=c=>c?`<img src="${pic(c.carry)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'noimg'}))">`:'<span class="noimg"></span>';
+  const lab=()=>{const o=sel.options[sel.selectedIndex];const c=o&&compOf(o.value||o.text);b.innerHTML=`${img(c)}<span class="t">${esc(o?o.text:'')}</span><i>▾</i>`};
+  b.addEventListener('click',()=>{if(!l.hidden){l.hidden=true;return}document.querySelectorAll('.cpk-l').forEach(x=>x.hidden=true);
+    l.innerHTML=[...sel.options].map((o,k)=>{const c=compOf(o.value||o.text);return `<button type="button" role="option" data-k="${k}" class="${k===sel.selectedIndex?'on':''}">${img(c)}<span>${esc(o.text)}${c?`<small>${esc(c.carry)} · ${esc(c.style)} · ${c.avg.toFixed(2)}</small>`:''}</span></button>`}).join('');
+    l.hidden=false;const on=l.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'})});
+  l.addEventListener('click',e=>{const x=e.target.closest('[data-k]');if(!x)return;sel.selectedIndex=+x.dataset.k;l.hidden=true;lab();sel.dispatchEvent(new Event('change',{bubbles:true}))});
+  sel._lab=lab;lab()}
+document.addEventListener('click',e=>{if(!e.target.isConnected)return;document.querySelectorAll('.cpk-l').forEach(l=>{if(!l.hidden&&!l.parentNode.contains(e.target))l.hidden=true})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.cpk-l').forEach(l=>l.hidden=true)});
+function syncPickers(){document.querySelectorAll('select[data-pk]').forEach(s=>{try{s._lab&&s._lab()}catch(e){}})}
+['#lgComp','#duoMine','#agComp'].forEach(id=>enhanceSel($(id)));setInterval(syncPickers,700);
+
+// ---------- « Ce que j'ai » : choix en images ----------
+let PPT='u';
+function renderPickPan(){const g=$('#ppGrid');if(!g||$('#pickPan').hidden)return;const q=norm($('#q').value||'');let list;
+  if(PPT==='u')list=[...ALLCH].sort((a,b)=>a.localeCompare(b,'fr')).filter(n=>!q||norm(n).includes(q)).map(n=>`<button type="button" data-pu="${esc(n)}" data-u="${esc(n)}" class="pp k${COST[n]}${sel.u.has(n)?' on':''}"><img src="${pic(n)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(n)}</span></button>`);
+  else{const L=PPT==='c'?CMP.map(tr):ALLITEMS,S=PPT==='c'?sel.c:sel.i;list=L.filter(n=>!q||norm(n).includes(q)).map(n=>`<button type="button" data-p${PPT}="${esc(n)}" data-i="${esc(n)}" class="pp it${S.has(n)?' on':''}">${ii(n,'ppi')||'<i class="ppi"></i>'}<span>${esc(n)}</span></button>`)}
+  g.innerHTML=list.join('')||'<span class="tag">Rien trouvé.</span>';
+  $('#ppTabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pt===PPT))}
+function openPickPan(){$('#pickPan').hidden=false;renderPickPan()}
+$('#q').addEventListener('focus',openPickPan);$('#q').addEventListener('click',openPickPan);$('#q').addEventListener('input',renderPickPan);
+$('#ppTabs').addEventListener('click',e=>{const b=e.target.closest('[data-pt]');if(!b)return;PPT=b.dataset.pt;renderPickPan()});
+$('#ppGrid').addEventListener('click',e=>{const b=e.target.closest('.pp');if(!b)return;const d=b.dataset,k=d.pu!=null?'u':d.pc!=null?'c':'i',v=d.pu??d.pc??d.pi;
+  sel[k].has(v)?sel[k].delete(v):sel[k].add(v);renderPicked();renderMatches();renderTier()});
+document.addEventListener('click',e=>{if(!$('#pickPan').hidden&&e.target.isConnected&&!e.target.closest('#v-pivot .side')&&!e.target.closest('.tip'))$('#pickPan').hidden=true});
+
+// ---------- overlay complet ----------
+const ODDS={3:[75,25,0,0,0],4:[55,30,15,0,0],5:[45,33,20,2,0],6:[30,40,25,5,0],7:[19,30,40,10,1],8:[15,20,32,30,3],9:[10,17,25,33,15],10:[5,10,20,40,25]};
+function stagePlanTips(c,st){const m=/Reroll niv\. (\d)/.exec(c.style);
+  if(m){const L=+m[1],k=L-4;return [
+    ['Achète toutes les copies des unités '+k+' coût de la compo, garde les paires sur le banc.','Monte niv. 4 en 2-1, garde ta série de victoires ou de défaites.'],
+    ['3-1 : monte niv. '+L+'. Puis roll seulement l\'or au-dessus de 50 PO (slow roll) jusqu\'aux 3★.','Sous 40 PV : roll plus fort pour te stabiliser.'],
+    ['Tes 3★ trouvés : monte niv. 8 et ajoute les 4 coûts de la compo.','Garde 10-20 PO pour placer les dernières unités.']][st]}
+  return [
+    ['2-1 : niv. 4 · 2-5 : niv. 5. Joue les unités les plus fortes, même hors compo.','Joue ta série (victoires ou défaites) et monte vers 50 PO.'],
+    ['3-2 : niv. 6 · 4-1 : niv. 7. Roll un peu en 4-1 seulement si tes PV sont bas.','Garde 50 PO autant que possible.'],
+    ['4-2 : niv. 8 puis roll pour ta carry et tes 4 coûts.',/9/.test(c.style)?'5-1 : niv. 9 dès que ton board est stable.':'Garde un peu d\'or pour les dernières unités.']][st]}
+function pivotsFor(c){const S=new Set(c.units);return COMPS.filter(x=>x!==c).map(x=>({x,n:x.units.filter(u=>S.has(u)).length})).filter(o=>o.n>=3).sort((a,b)=>b.n-a.n||a.x.avg-b.x.avg).slice(0,3)}
+function ovSec(o,key,title,body){const op=(o.open||['plan']).includes(key);return `<details class="ovs" data-sec="${key}"${op?' open':''}><summary>${title}</summary>${body}</details>`}
+renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o);
+  const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;
+  const P=stagePlan(c),st=Math.min(2,Math.max(0,o.st??1)),keep=new Set(stageUnits(c,P[st].k));
+  let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(e){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
+  const H=holders(c,pos),at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
+  let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
+    if(u){const s=stars(c,u);b+=`<div class="hex u" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span>${H[u]&&H[u].length?`<span class="it">${H[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
+  const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6),mini=!!o.mini,g=Math.max(0,Math.min(200,+o.g||0)),lv=o.lv||[5,7,8][st],ck=Math.min(5,COST[c.carry]||4);
+  const inter=Math.min(5,Math.floor(g/10)),spend=g>=50?g-50:g-inter*10;
+  const holdersHTML=Object.entries(H).filter(([u,l])=>l.length).map(([u,l])=>`<div class="hrow"><img src="${pic(u)}" alt="" data-u="${esc(u)}" onerror="this.remove()"><span>${esc(u)}</span><div>${l.map(i=>`<span class="chip i${blocked.includes(i)?' off':''}" data-i="${esc(i)}">${ii(i)||''}${esc(i)}</span>`).join('')}</div></div>`).join('');
+  OVL.innerHTML=`<div class="ovh"><select id="ovC" aria-label="Compo suivie">${COMPS.map(x=>`<option${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="x2 ovm" id="ovMini" title="${mini?'Mode complet':'Mode mini'}" aria-label="${mini?'Mode complet':'Mode mini'}">${mini?'▢':'–'}</button>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
+  <div class="seg" id="ovSt">${P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s.replace(' (reroll)',''))}</small></button>`).join('')}</div>
+  <div class="board ovbd">${b}</div>
+  ${mini?'':`
+  ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${stagePlanTips(c,st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
+  ${ovSec(o,'items','Objets',`${holdersHTML}<div class="lbl">Il me manque…</div><div class="cmiss sm">${missHTML(miss,true)}</div>${miss.size&&blocked.length?`<div class="lbl">À la place sur ${esc(c.carry)}</div><div class="units">${alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')||'<span class="tag">Garde tes composants.</span>'}</div>`:''}`)}
+  ${ovSec(o,'eco','Éco rapide',`<div class="ovg"><button data-g="-10">−10</button><button data-g="-1">−1</button><output>${g} PO</output><button data-g="1">+1</button><button data-g="10">+10</button></div><p class="ovl-p">Intérêts : <b>+${inter} PO</b> · dépensable sans perdre d'intérêts : <b>${spend} PO</b>${g<50?` · encore ${50-g} PO pour le max`:''}</p>`)}
+  ${ovSec(o,'odds','Taux du shop',`<div class="ovlv">${[4,5,6,7,8,9,10].map(n=>`<button data-lv="${n}" aria-pressed="${n===lv}">${n}</button>`).join('')}</div><div class="odds">${ODDS[lv].map((p,k)=>`<div class="${k+1===ck?'me':''}"><span>${k+1} coût${k?'s':''}</span><i style="--w:${p}%"></i><b>${p} %</b></div>`).join('')}</div><p class="ovl-p">Ta carry ${esc(c.carry)} coûte ${COST[c.carry]||'?'} PO. Taux du Set 18 : ils peuvent bouger un peu avec le Set 19.</p>`)}
+  ${ovSec(o,'vs','Placement contre…',`<div class="ovlv">${[['jump','Assassins'],['aoe','Zone'],['back','Snipers'],['0','Départ']].map(([k,t])=>`<button data-ovs="${k}">${t}</button>`).join('')}</div>`)}
+  ${ovSec(o,'piv','Pivot si tu es contesté',pivotsFor(c).map(p=>`<button class="pivb" data-pv="${esc(p.x.name)}"><img src="${pic(p.x.carry)}" alt="" onerror="this.remove()"><span><b>${esc(p.x.name)}</b><small>${p.n} unités en commun · ${p.x.avg.toFixed(2)} place moy.</small></span></button>`).join('')||'<span class="tag">Aucune compo proche.</span>')}
+  ${ovSec(o,'aug','Augments conseillés',`<div class="agchips">${ag.map(a=>`<span class="agc r${a[1]}" data-ag="${esc(a[0])}">${agIcon(a,'agi2')}${esc(a[0])}</span>`).join('')||'<span class="tag">—</span>'}</div>`)}
+  <div class="ovop"><span>Transparence</span><input type="range" id="ovOp" min="40" max="100" value="${o.op||100}" aria-label="Opacité de l'overlay"></div>
+  <p class="note">${IS_EXE()?'Ctrl + Maj + O pour cacher ou afficher.':'Mode compact. La vraie fenêtre au-dessus du jeu est dans l\'appli PC.'}</p>`}`;
+  enhanceSel($('#ovC'));OVL.style.opacity=IS_EXE()?'':String((o.op||100)/100)};
+OVL.addEventListener('click',e=>{const o=ovState(),t=e.target;
+  const gb=t.closest('[data-g]'),lb=t.closest('[data-lv]'),vb=t.closest('[data-ovs]'),pv=t.closest('[data-pv]');
+  if(gb)setOv({...o,g:Math.max(0,Math.min(200,(+o.g||0)+ +gb.dataset.g))});
+  else if(lb)setOv({...o,lv:+lb.dataset.lv});
+  else if(pv)setOv({...o,c:pv.dataset.pv,miss:[],lv:0});
+  else if(vb){const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(x){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
+    try{if(vb.dataset.ovs==='0')localStorage.removeItem('tftBoard:'+c.name);else localStorage.setItem('tftBoard:'+c.name,JSON.stringify(vsPlaceFor(c,pos,vb.dataset.ovs)))}catch(x){}renderOvl()}
+  else if(t.closest('#ovMini')){const m=!o.mini;setOv({...o,mini:m});if(IS_EXE())try{window.pywebview.api.ov_mini(m)}catch(x){}}});
+OVL.addEventListener('toggle',e=>{const d=e.target.closest&&e.target.closest('details[data-sec]');if(!d)return;const o=ovState();const s=new Set(o.open||['plan']);d.open?s.add(d.dataset.sec):s.delete(d.dataset.sec);const n={...o,open:[...s]};try{localStorage.setItem('tftOv',JSON.stringify(n))}catch(x){}ovLast=JSON.stringify(n)},true);
+OVL.addEventListener('input',e=>{if(e.target.id!=='ovOp')return;const v=+e.target.value;const o={...ovState(),op:v};try{localStorage.setItem('tftOv',JSON.stringify(o))}catch(x){}ovLast=JSON.stringify(o);
+  if(IS_EXE()){try{window.pywebview.api.ov_opacity(v/100)}catch(x){}}else OVL.style.opacity=String(v/100)});
+window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w!=='overlay')return;const o=ovState();if(o.op&&o.op<100)window.pywebview.api.ov_opacity(o.op/100);if(o.mini)window.pywebview.api.ov_mini(true)}).catch(()=>{})}catch(e){}});
+
+// ---------- mises à jour (appli PC, via GitHub) ----------
+const UPD=$('#updBtn');
+function updUI(r){const st=$('#uState');if(!r){st.textContent='Impossible de vérifier (pas d\'internet ?).';return}
+  $('#uVer').textContent=r.local||'?';
+  if(r.error){st.textContent=r.error;return}
+  if(r.available){st.innerHTML=`Nouvelle version <b>${esc(r.remote)}</b> dispo.${r.notes?' '+esc(r.notes):''}`;$('#uGo').hidden=false;UPD.hidden=false}
+  else{st.textContent='Tu as la dernière version.';$('#uGo').hidden=true;UPD.hidden=true}}
+function checkUpd(){if(!IS_EXE()||!window.pywebview.api.check_update)return;$('#uState').textContent='Vérification…';window.pywebview.api.check_update().then(updUI).catch(()=>updUI(null))}
+function doUpd(){const st=$('#uState');st.textContent='Téléchargement…';$('#uGo').disabled=true;UPD.disabled=true;
+  window.pywebview.api.do_update().then(r=>{if(!r||!r.ok){st.textContent=(r&&r.error)||'Mise à jour impossible.';return}
+    st.innerHTML=`Mise à jour faite (${r.n} fichier${r.n>1?'s':''}). <button class="btnc" id="uRe">Relancer l'appli</button>`;UPD.textContent='Relancer';UPD.onclick=()=>window.pywebview.api.restart();UPD.disabled=false;$('#uGo').hidden=true})
+  .catch(()=>{st.textContent='Mise à jour impossible.'}).finally(()=>{$('#uGo').disabled=false})}
+UPD.addEventListener('click',()=>{if(UPD.textContent!=='Relancer'){show('set');doUpd()}});
+$('#uChk').addEventListener('click',checkUpd);$('#uGo').addEventListener('click',doUpd);
+document.addEventListener('click',e=>{if(e.target.id==='uRe')window.pywebview.api.restart()});
+$('#uState').textContent='Les mises à jour automatiques sont dans l\'appli PC. La version en ligne (Claude) est toujours à jour.';
+window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w==='main')setTimeout(checkUpd,1500)}).catch(()=>{})}catch(e){}});
+try{renderOvl()}catch(e){}
+$('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
+
+}
+</script>
+
+<style>
+/* Thème sobre, inspiré des outils TFT type MetaTFT : fond ardoise, panneaux plats, Poppins, pas de néon */
+:root,:root[data-theme=light],:root[data-theme=dark]{--bg:#12141c;--card:#1c1f2b;--card2:#1c1f2b;--line:#2d3142;--ink:#e9ebf2;--mut:#9ba1b5;--acc:#6b9cff;--cy:#6b9cff;--vi:#8f86ff;--gold:#f3c34f;--ok:#3ecf8e}
+*{font-family:Poppins,system-ui,sans-serif!important;text-shadow:none!important;letter-spacing:normal!important}
+body{background:var(--bg)!important;font-size:15px;line-height:1.5}
+h1,h2,h3{font-weight:600;color:#fff}
+.top{background:#171a25;border-bottom:1px solid var(--line)}.top::after{display:none}
+.top h1{font-size:28px;font-weight:700}.top h1 em{color:var(--cy)}.kick{color:var(--mut);font-size:12px}
+.meta b{color:#fff}
+.tabs button,.seg button,select,.ghost,.costs button{background:#22263a!important;border:1px solid var(--line)!important;border-radius:6px;box-shadow:none!important;font-weight:500;font-size:14px;color:#cfd3e0}
+.seg{border:0;gap:4px;overflow:visible}.seg button{border-radius:6px}
+.tabs button[aria-selected=true],.seg button[aria-pressed=true],.costs button[aria-pressed=true]{background:#343a56!important;color:#fff;border-color:#4a5276!important;box-shadow:none!important}
+.btnc,#inst{background:#3d63d8!important;border:0!important;color:#fff!important;box-shadow:none!important;font-weight:600;border-radius:6px}
+.panel,.card,.cr,.big div,.res div,.duo,.bwrap,.tip,.bx,table,.stats div,.places button,.cp,.sug,.verdict{box-shadow:none!important;background:var(--card)!important;border:1px solid var(--line)!important}
+.stats div,.places button,.cp,.srch input,.liverow input,.ed select,.ed input,.gold button{background:#161925!important}
+.card:hover{border-color:#3d4460!important;box-shadow:none!important}
+.card,.panel,.cr,.duo,.bwrap{border-radius:10px}
+.stats b,.big b,.res b,.score b,.duo .mid b{font-weight:700;color:#fff}
+.score b{color:var(--ok)}
+.lbl,.tag,th{color:var(--mut)!important;font-size:12px;font-weight:500}
+.tier{border-radius:6px;border:0!important;font-weight:700;font-size:20px;box-shadow:none!important}
+.tS{background:#ff7d7d!important;color:#1a1a1a!important}.tA{background:#ffb27a!important;color:#1a1a1a!important}.tB{background:#ffd97a!important;color:#1a1a1a!important}.tC{background:#b5e27a!important;color:#1a1a1a!important}
+.chip{background:#22263a!important;border:1px solid #33384d;border-radius:6px;font-weight:500;color:#e3e6ef}
+.chip.u{color:#e3e6ef}.chip.i{border-color:#33384d;color:#e3e6ef}
+.chip.uc{border-left-width:3px}
+.k1{border-color:#a0a4b0!important}.k2{border-color:#1bc660!important}.k3{border-color:#1a8ce8!important}.k4{border-color:#c440da!important}.k5{border-color:#ffb93b!important}.k7{border-color:#ff6fae!important}
+.chip.hit{background:#1f3a31!important;border-color:var(--ok)!important;box-shadow:none!important}
+.chip .st{color:var(--gold)}
+.places button:first-child{background:#3d63d8!important;color:#fff;border:0!important}.places button:nth-child(-n+4){color:var(--ok);border-color:#2b5a47!important}
+.gold output{color:var(--gold);font-weight:700}
+.verdict{border-color:#3d63d8!important;color:#e9ebf2}
+.miss b{color:var(--gold)}
+.sheet td.hot{background:#2a2350!important}.sheet td.same{background:#1a2030!important}
+.sheet th,.sheet td{border-color:var(--line)!important}
+.hex{background:#262a3b}.hex:hover{background:#30354a}
+.hex.u::before{background:#1c1f2b}
+.hex.selh{background:#fff}
+.hex .hp~.in .nm{background:rgba(10,12,18,.85)}
+.ov{background:rgba(5,6,10,.72)}
+.bx{border-color:#3d4460!important}
+.legend span::before{border-radius:3px}
+.tip{background:#191c27!important;border:1px solid #3a4057!important;font-size:14px;line-height:1.55;color:#d9dce6}
+.tip h4{font-size:15px;font-weight:600}
+.tip .sub{color:var(--mut);font-size:12px}
+.tip .ab{color:#fff;font-weight:600;margin-top:10px}
+.tip .st{color:#9fc0ff;font-weight:500}
+.tip .v{color:#fff;font-weight:600}
+.tip .ul{border-color:#6b5a26;background:#2a2516;color:#f3dfa6}
+.tip .tr b{color:#e9ebf2}
+footer{color:#6f7589!important}
+.best{color:var(--gold);border-color:var(--gold)}
+.dragghost{border-color:#6b9cff;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.chip .st.s1,.sx.s1{color:#c98b55!important}.chip .st.s2,.sx.s2{color:#cfd4de!important}.chip .st.s3,.sx.s3{color:#f3c34f!important}
+.trl{display:grid;gap:6px}
+.trw{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;background:#161925;border:1px solid var(--line);cursor:default}
+.trw b{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:#2a2e40;color:#fff;font-size:14px}
+.trw span{font-weight:600;font-size:14px;color:#e9ebf2}.trw small{font-size:12px;color:#6f7589}.trw small em{font-style:normal;color:#fff;font-weight:600}
+.trw.on b{background:#8a5a3a}.trw.mid b{background:#9aa4b8;color:#111}.trw.max b{background:#e0b341;color:#111}
+.trw.off{opacity:.55}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sugg button{display:inline-flex;align-items:center;gap:6px;padding:4px 8px 4px 4px;border-radius:6px;border:1px solid var(--line);background:#161925;font-size:13px;color:#e3e6ef}
+.sugg button:hover{border-color:#4a5276}
+.sugg .ii{width:24px;height:24px;margin:0}
+#stageSeg button small{font-size:11px}
+/* ajouts : augments, paramètres, overlay */
+.ovb{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid #4a5276;background:#2a2f45;color:#fff;font-weight:600}
+.agq{flex:1 1 220px;min-height:44px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:#161925;color:#fff;font-size:15px}
+.tD{background:#9ec3ff!important;color:#1a1a1a!important}
+.agrow{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.agrow .tier{width:40px;height:40px}
+.agg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.ag{display:flex;gap:10px;align-items:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--line);border-left:3px solid #8b93a8;cursor:default;min-width:0}
+.ag.r2{border-left-color:#e0b341}.ag.r3{border-left-color:#c58bff}
+.ag.hit{background:#1f3a31;border-color:#2b5a47}
+.ag span{display:grid;min-width:0}.ag b{font-weight:600;font-size:14px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag small{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agi,.agb{width:36px;height:36px;border-radius:6px;flex:none;background:#2a2e40}
+.agb.r1{background:linear-gradient(135deg,#8b93a8,#4c5266)}.agb.r2{background:linear-gradient(135deg,#f3c34f,#8a6a1c)}.agb.r3{background:linear-gradient(135deg,#d9b3ff,#6d4bd6)}
+.agfit{margin-bottom:16px}.agfit b[data-tr]{color:#fff;font-weight:600}
+.agchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.agc{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:6px;background:#161925;border:1px solid var(--line);border-left:3px solid #8b93a8;font-size:13px;color:#e3e6ef}
+.agc.r2{border-left-color:#e0b341}.agc.r3{border-left-color:#c58bff}
+.agi2{width:24px;height:24px;border-radius:4px}
+.tnd{font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:4px;white-space:nowrap}
+.tnd.up{background:#1f3a31;color:#3ecf8e}.tnd.dn{background:#3a2323;color:#ff8a8a}.tnd.nw{background:#2a2f55;color:#9fb6ff}
+.bcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-top:14px}
+@media(max-width:760px){.bcols{grid-template-columns:minmax(0,1fr)}}
+.cmiss{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.cmiss button{display:inline-flex;align-items:center;gap:4px;padding:3px 8px 3px 3px;border-radius:6px;border:1px solid var(--line);background:#161925;font-size:12px;color:#cfd3e0;min-height:32px}
+.cmiss button .ci{width:24px;height:24px;margin:0}
+.cmiss button[aria-pressed=true]{border-color:#c65a5a;background:#3a2323;color:#fff}
+.cmiss button[aria-pressed=true] .ci{filter:grayscale(1);opacity:.6}
+.cmiss.sm button{padding:3px}
+.alt{margin-top:8px;display:grid;gap:6px}.altl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.altl .lbl{margin:0}
+.chip.off{opacity:.5;text-decoration:line-through}
+.rc2{font-size:11px;color:var(--mut);margin-left:4px}
+.setg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;align-items:start}
+.steps{margin:0 0 14px;padding-left:20px;display:grid;gap:6px}
+.steps a,#toRiot{color:#9fc0ff}
+.kbd{display:inline-block;padding:0 6px;border-radius:4px;border:1px solid #4a5276;background:#22263a;font-size:13px;color:#fff}
+.frm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.frm label{display:grid;gap:4px;font-size:12px;color:var(--mut)}.frm .wide{grid-column:1/-1}
+.frm input,.frm select{min-height:42px;border-radius:6px;border:1px solid var(--line);background:#161925;padding:0 10px;color:#fff;font-size:15px}
+code{background:#22263a;padding:0 4px;border-radius:4px}
+body.ovl header,body.ovl footer,body.ovl main>*:not(#tip){display:none!important}
+body.ovl main{padding:0}
+#ovl{padding:10px;display:grid;gap:8px}
+#ovl[hidden]{display:none}
+.ovh{display:flex;gap:6px}.ovh select{flex:1;min-height:40px;border-radius:6px;padding:0 8px;color:#fff}
+#ovl .seg button{flex:1;display:grid;line-height:1.2;padding:4px 6px;min-height:42px}#ovl .seg button small{font-size:10px;opacity:.7}
+#ovl .ovbd{--hx:clamp(30px,11.4vw,58px)}
+#ovl .lbl{margin:4px 0 0}
+#ovl .units{display:flex;flex-wrap:wrap;gap:4px}
+#ovl .note{font-size:12px;margin:0}
+
+/* ajouts v2 */
+.cav{width:40px;height:40px;border-radius:8px;object-fit:cover;border:2px solid #3d4460;flex:none}
+.tiles{display:flex;flex-wrap:wrap;gap:6px}
+.utl{position:relative;display:grid;justify-items:center;width:58px;cursor:default}
+.utl img{width:52px;height:52px;border-radius:8px;object-fit:cover;border:2px solid #555;background:#161925}
+.utl.k1 img{border-color:#a0a4b0}.utl.k2 img{border-color:#1bc660}.utl.k3 img{border-color:#1a8ce8}.utl.k4 img{border-color:#c440da}.utl.k5 img{border-color:#ffb93b}.utl.k7 img{border-color:#ff6fae}
+.utl b{font-size:11px;font-weight:500;color:#cfd3e0;max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.utl .st{position:absolute;top:-6px;font-style:normal;font-size:12px;letter-spacing:-1px;background:#12141c;border-radius:4px;padding:0 3px;line-height:1.3}
+.utl.cy img{box-shadow:0 0 0 2px #12141c,0 0 0 4px #6b9cff}
+.utl.hit img{box-shadow:0 0 0 2px #12141c,0 0 0 4px #3ecf8e}
+.k1:not(.utl),.k2:not(.utl),.k3:not(.utl),.k4:not(.utl),.k5:not(.utl),.k7:not(.utl){}
+.trec{margin-top:10px;border-top:1px solid #2d3142;padding-top:8px;display:grid;gap:6px}
+.trec .lb{font-size:12px;color:var(--mut)}
+.trec .ri{display:flex;gap:8px;align-items:center}.trec .ri span{display:grid;line-height:1.25}.trec .ri b{font-size:13px;color:#fff;font-weight:600}.trec .ri small{font-size:11px;color:var(--mut)}
+.rii{width:26px;height:26px;border-radius:4px;flex:none;background:#2a2e40;display:inline-block}
+.cpk{position:relative}
+.cpk-n{display:none!important}
+.cpk-b{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 10px 4px 4px;border-radius:6px;border:1px solid var(--line);background:#22263a;color:#fff;font-size:14px;text-align:start}
+.cpk-b img,.cpk-l img,.noimg{width:34px;height:34px;border-radius:6px;object-fit:cover;flex:none;background:#2a2e40;display:inline-block}
+.cpk-b .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpk-b i{font-style:normal;color:var(--mut)}
+.cpk-l{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);max-height:360px;overflow:auto;background:#1c1f2b;border:1px solid #3a4057;border-radius:8px;padding:4px;box-shadow:0 14px 34px rgba(0,0,0,.6);min-width:240px}
+.cpk-l button{display:flex;gap:8px;align-items:center;width:100%;padding:4px;border:0;border-radius:6px;background:none;color:#e3e6ef;font-size:14px;text-align:start}
+.cpk-l button:hover,.cpk-l button.on{background:#2a2f45}
+.cpk-l button span{display:grid;line-height:1.25;min-width:0}.cpk-l small{font-size:11px;color:var(--mut)}
+.filters .cpk{flex:0 1 320px;min-width:220px}
+.pickpan{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#161925;padding:8px}
+.pickpan[hidden]{display:none}
+.pickpan .seg button{flex:1;min-height:36px;padding:0 6px;font-size:13px!important}
+.ppgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:330px;overflow:auto;margin-top:8px;padding-right:2px}
+.pp{display:grid;justify-items:center;gap:2px;padding:4px 2px;border-radius:6px;border:1px solid transparent;background:none;color:#cfd3e0;font-size:11px;min-width:0}
+.pp img,.ppi{width:44px;height:44px;border-radius:6px;object-fit:cover;border:2px solid #3a3f55;background:#22263a;display:block;margin:0}
+.pp.k1 img{border-color:#a0a4b0}.pp.k2 img{border-color:#1bc660}.pp.k3 img{border-color:#1a8ce8}.pp.k4 img{border-color:#c440da}.pp.k5 img{border-color:#ffb93b}.pp.k7 img{border-color:#ff6fae}
+.pp span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp:hover{background:#22263a}.pp.on{background:#1f3a31;border-color:#2b5a47;color:#fff}
+.chip.cmp{border-style:dashed}
+.updb{min-height:44px;padding:0 16px;border-radius:6px;border:0;background:#3ecf8e;color:#0d1a14;font-weight:700}
+.updb[hidden]{display:none}
+.ovm{font-size:18px}
+.ovs{border:1px solid var(--line);border-radius:8px;background:#161925}
+.ovs summary{cursor:pointer;padding:8px 10px;font-weight:600;font-size:14px;color:#fff;list-style:none;display:flex;justify-content:space-between}
+.ovs summary::-webkit-details-marker{display:none}
+.ovs summary::after{content:"▸";color:var(--mut)}.ovs[open] summary::after{content:"▾"}
+.ovs>*:not(summary){margin:0 10px 10px}
+.ovl-l{padding-left:18px;font-size:13px;display:grid;gap:4px}
+.ovl-p{font-size:12px;color:var(--mut)}.ovl-p b{color:#fff}
+.ovg{display:flex;gap:4px;align-items:center}.ovg button{min-width:40px;min-height:34px;border-radius:6px;border:1px solid var(--line);background:#22263a;color:#fff}.ovg output{flex:1;text-align:center;font-weight:700;color:var(--gold)}
+.ovlv{display:flex;gap:4px;flex-wrap:wrap}.ovlv button{flex:1;min-height:34px;border-radius:6px;border:1px solid var(--line);background:#22263a;color:#cfd3e0;font-size:13px}
+.ovlv button[aria-pressed=true]{background:#343a56;color:#fff;border-color:#4a5276}
+.odds{display:grid;gap:4px;margin-top:8px}.odds div{display:grid;grid-template-columns:62px 1fr 44px;gap:6px;align-items:center;font-size:12px;color:var(--mut)}
+.odds i{height:8px;border-radius:4px;background:linear-gradient(90deg,#6b9cff var(--w),#2a2e40 var(--w))}.odds b{text-align:end;color:#cfd3e0}
+.odds .me{color:#fff}.odds .me i{background:linear-gradient(90deg,#f3c34f var(--w),#2a2e40 var(--w))}.odds .me b{color:var(--gold)}
+.pivb{display:flex;gap:8px;align-items:center;width:100%;padding:4px;border:1px solid var(--line);border-radius:6px;background:#22263a;color:#e3e6ef;text-align:start;margin-bottom:4px}
+.pivb img{width:34px;height:34px;border-radius:6px;object-fit:cover}.pivb span{display:grid;line-height:1.25}.pivb b{font-size:13px}.pivb small{font-size:11px;color:var(--mut)}
+.hrow{display:grid;grid-template-columns:30px 70px minmax(0,1fr);gap:6px;align-items:center;margin-bottom:6px;font-size:12px}
+.hrow img{width:30px;height:30px;border-radius:6px;object-fit:cover}.hrow div{display:flex;flex-wrap:wrap;gap:4px}.hrow .chip{font-size:12px;padding:2px 6px}
+.ovop{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut)}.ovop input{flex:1}
+#ovl .ovh .cpk{flex:1;min-width:0}
+</style>
+</body>
+</html>
