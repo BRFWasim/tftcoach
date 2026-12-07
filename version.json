@@ -1,10 +1,10 @@
 {
- "version": "2026.12.07.4",
- "notes": "Les données se rafraîchissent toutes les 3 h quand l'appli reste ouverte.",
+ "version": "2026.12.07.6",
+ "notes": "Vrais boards MetaTFT à chaque niveau (début de partie cohérent), moments pour monter de niveau, étoiles et augments de chaque compo.",
  "files": {
-  "app/index.html": "58962c7dadaeb4ce78bfbe66e6c6b55fd22c01ead8b6bfd20ca38e81bec2b68b",
-  "app/tftdata.json": "262e5db592ffea1b6c6ae21ba0fe4d038612148c0f919db0892b7a147d9df7cd",
-  "tftlive.py": "37adb48e5d9ffefe76869b1be25055f4298216e85f0c6d877a1c3572a5bd8c67",
+  "app/index.html": "275629c5e7cc883293bf1d11b2110d45a236deda00fd81694e76d1e4ed84e7e2",
+  "app/tftdata.json": "2bb58e8e0b0cb9221c4a56a1d08ede49eb6e01913907bd6c493c1c738c4fa108",
+  "tftlive.py": "3370cadc2420eaac115b6191ca2697cfd68ccaa9e5bdc088051f5d3f272400fc",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
  }
 }

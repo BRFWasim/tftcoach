@@ -712,7 +712,7 @@ function load(m){
 
 // coûts Set 19 (build PBE du 23/11/2026)
 const COST={};[[1,"Elise,Gnar,Katarina,Kayn,Kennen,Kobuko,Lillia,Neeko,Olaf,Sett,Taric,Varus,Yunara,Ziggs,Zoe"],[2,"Annie,Ashe,Camille,Ezreal,Gragas,Illaoi,Jax,Karthus,Lucian,Lulu,Lux,Nasus,Qiyana,Renata Glasc,Renekton,Samira,Seraphine,Tristana"],[3,"Amumu,Bard,Braum,Briar,Draven,Ekko,Evelynn,Galio,K'Sante,Kai'Sa,Malzahar,Senna,Swain,Syndra,Tibbers,Viego"],[4,"Ahri,Alistar,Alune,Aurora,Garen,Graves,Jhin,Jinx,Kayle,Leona,Locke,Mel,Shyvana,Thresh,Vayne,Wukong,Xayah,Yasuo,Yone,Yorick,Yuumi,Zac"],[5,"Akali,Aphelios,Dr. Mundo,Gwen,Janna,Lee Sin,Miss Fortune,Mordekaiser,Nidalee,Nunu et Willump,Nunu & Willump,Pyke,Rell,Taliyah,Teemo,Twisted Fate,Vi,Vladimir,Zeri"],[7,"Baron Nashor,Rakan,Smeech,Sona"]].forEach(([c,l])=>l.split(',').forEach(n=>COST[n]=c));
-function stars(c,u){const k=COST[u];if(!k)return 2;const m=/Reroll niv\. (\d)/.exec(c.style);if(m&&k===+m[1]-4)return 3;return k>=5?1:2}
+function stars(c,u){try{const D=detOf(c);if(D&&D.st&&D.st.map(tr).includes(u))return 3}catch(e){}const k=COST[u];if(!k)return 2;const m=/Reroll niv\. (\d)/.exec(c.style);if(m&&k===+m[1]-4)return 3;return k>=5?1:2}
 const starTxt=n=>'★'.repeat(n);
 const pic=n=>'champs/'+String(n).toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^nunuwillump$/,'nunuetwillump')+'.webp';
 const av=n=>`<img class="av" src="${pic(n)}" alt="" loading="lazy" onerror="this.remove()">`;
@@ -963,11 +963,21 @@ let STAGE=2;
 function stagePlan(c){const m=/Reroll niv\. (\d)/.exec(c.style),n=c.units.length;
   if(m){const L=+m[1];return [{t:'Début',s:'Stage 2 · niv. 4',k:4},{t:'Milieu',s:'Stage 3 · niv. '+L+' (reroll)',k:Math.min(L,n)},{t:'Fin',s:'Stage 4+ · niv. 8',k:n}]}
   return [{t:'Début',s:'Stage 2 · niv. 5',k:Math.min(5,n)},{t:'Milieu',s:'Stage 3-4 · niv. 7',k:Math.min(7,n)},{t:'Fin',s:(/9/.test(c.style)?'Stage 5 · niv. 9':'Stage 4-2+ · niv. 8'),k:n}]}
-function stageUnits(c,k){if(k>=c.units.length)return c.units.slice();const others=c.units.filter(u=>u!==c.carry).sort((a,b)=>(COST[a]||9)-(COST[b]||9));return [c.carry,...others.slice(0,k-1)]}
+// unités posées à un stage : pas de 4-5 coûts en début de partie (le shop n'en propose presque pas)
+const STMAX=[3,4,99];
+function stageUnits(c,k,st){if(st==null)st=2;if(k>=c.units.length&&st===2)return c.units.slice();const mx=STMAX[st]??99,cost=u=>COST[u]||9;
+  const byCost=c.units.filter(u=>u!==c.carry).sort((a,b)=>cost(a)-cost(b));const out=[];
+  if(cost(c.carry)<=mx)out.push(c.carry);
+  for(const u of byCost){if(out.length>=k)break;if(cost(u)<=mx)out.push(u)}
+  for(const u of byCost){if(out.length>=k)break;if(!out.includes(u))out.push(u)}
+  return out}
+function stageHolder(c,keep,pos){if(keep.has(c.carry))return null;const row=u=>Math.floor((pos&&pos[u]!=null?pos[u]:0)/7);
+  const l=[...keep].sort((a,b)=>(row(b)>=2)-(row(a)>=2)||(COST[b]||0)-(COST[a]||0));return l[0]||null}
 function renderStageSeg(){const P=stagePlan(BC);$('#stageSeg').innerHTML=P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===STAGE}">${p.t} <small style="opacity:.7">${esc(p.s)}</small></button>`).join('');
-  const p=P[STAGE];$('#stageHint').textContent=STAGE<2?`${p.k} unités sur le plateau : ta carry et les unités les moins chères de la compo. Complète avec ce que tu as de plus fort si tu n'as pas tout.`:'Board final de la compo.'}
+  const p=P[STAGE],keep=new Set(stageUnits(BC,p.k,STAGE)),sub=stageHolder(BC,keep,BPOS);
+  $('#stageHint').textContent=STAGE<2?`${p.k} unités sur le plateau, les moins chères de la compo. Complète avec ce que tu as de plus fort si tu n'as pas tout.`+(sub?` Ta carry ${BC.carry} (${COST[BC.carry]} PO) arrive plus tard : construis ses objets sur ${sub} en attendant.`:''):'Board final de la compo.'}
 function drawBoard(){
-  const keep=new Set(stageUnits(BC,stagePlan(BC)[STAGE].k));const HOLD=holders(BC,BPOS);
+  const keep=new Set(curKeep());const HOLD=holders(BC,BPOS,keep);
   const at={};for(const u in BPOS)if(keep.has(u))at[BPOS[u]]=u;
   let html='';for(let r=0;r<4;r++){html+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const i=r*7+col,u=at[i];
     if(u){const k=COST[u]||0,s=stars(BC,u),ini=u.replace(/[^A-Za-zÀ-ÿ]/g,'').slice(0,2);
@@ -977,7 +987,7 @@ function drawBoard(){
 }
 $('#stageSeg').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(!b)return;STAGE=+b.dataset.st;renderStageSeg();drawBoard()});
 $('#board').addEventListener('click',e=>{const b=e.target.closest('.hex');if(!b)return;const i=+b.dataset.h;const at={};for(const u in BPOS)at[BPOS[u]]=u;const u=at[i];
-  if(BSEL){if(u&&u!==BSEL)BPOS[u]=BPOS[BSEL];BPOS[BSEL]=i;BSEL=null;try{localStorage.setItem('tftBoard:'+BC.name,JSON.stringify(BPOS))}catch(e){}}
+  if(BSEL){if(u&&u!==BSEL)BPOS[u]=BPOS[BSEL];BPOS[BSEL]=i;BSEL=null;try{localStorage.setItem(curKey(),JSON.stringify(BPOS))}catch(e){}}
   else if(u)BSEL=u;drawBoard()});
 function closeBoard(){$('#boardOv').hidden=true;BSEL=null;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 $('#bClose').addEventListener('click',closeBoard);
@@ -1037,7 +1047,7 @@ renderPal();renderMB();
 
 // ---------- infobulles (données du jeu) ----------
 let TD=null;const UIX={},IIX={};
-function fillTD(to,from){for(const k of ['A','TR','R','P']){const v=to[k];if((!v||!Object.keys(v).length)&&from&&from[k])to[k]=from[k]}}
+function fillTD(to,from){for(const k of ['A','TR','R','P','D']){const v=to[k];if((!v||!Object.keys(v).length)&&from&&from[k])to[k]=from[k]}}
 const nk=s=>norm(String(s).replace('&','et'));
 fetch('tftdata.json').then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.U)return;if(TD&&TD.U){fillTD(TD,d);try{afterTD()}catch(e){}return}TD=d;for(const [n,u] of Object.entries(d.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(d.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}try{renderMB()}catch(e){}try{afterTD()}catch(e){}}).catch(()=>{});
 const hl=s=>esc(s||'').replace(/(?<![#\d])(\d+(?:,\d+)?(?:\/\d+(?:,\d+)?)*(?:\s?%)?)/g,'<span class="v">$1</span>');
@@ -1076,7 +1086,7 @@ document.addEventListener('pointermove',e=>{if(!DRAG)return;
 function endDrag(e){if(!DRAG)return;const d=DRAG;DRAG=null;document.body.classList.remove('dragging');if(d.g)d.g.remove();if(d.over)d.over.classList.remove('dropok');if(d.el)d.el.classList.remove('dragsrc');
   if(!d.on)return;justDragged=true;setTimeout(()=>justDragged=false,0);
   const h=e&&hexAt(e.clientX,e.clientY);if(!h||!h.closest('.board')||h.closest('.board').id!==d.board)return;const to=+h.dataset.h;
-  if(d.board==='board'){const at={};for(const u in BPOS)at[BPOS[u]]=u;const v=at[to];if(v&&v!==d.name)BPOS[v]=d.from;BPOS[d.name]=to;BSEL=null;try{localStorage.setItem('tftBoard:'+BC.name,JSON.stringify(BPOS))}catch(x){}drawBoard()}
+  if(d.board==='board'){const at={};for(const u in BPOS)at[BPOS[u]]=u;const v=at[to];if(v&&v!==d.name)BPOS[v]=d.from;BPOS[d.name]=to;BSEL=null;try{localStorage.setItem(curKey(),JSON.stringify(BPOS))}catch(x){}drawBoard()}
   else if(d.src==='pal'){MB.units[to]={n:d.name,s:2,it:[]};USEL=to;PSEL=null;renderPal();renderMB()}
   else{if(d.from===to)return;const a=MB.units[d.from],b=MB.units[to];if(b)MB.units[d.from]=b;else delete MB.units[d.from];MB.units[to]=a;USEL=to;renderMB()}}
 document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',()=>endDrag(null));
@@ -1089,7 +1099,8 @@ function useLive(d){if(!d||!d.ok&&!d.meta)return;
     for(const [n,u] of Object.entries(TD.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(TD.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}}
   try{renderMB()}catch(e){}try{afterTD()}catch(e){}
   if(d.meta&&d.meta.comps&&d.meta.comps.length>4){load(d.meta);if(d.offline)$('#meta').insertAdjacentText('beforeend',' · hors ligne (dernières données gardées)')}}
-function startLive(){if(!IS_EXE())return;$('#meta').insertAdjacentText('beforeend',' · mise à jour MetaTFT…');window.pywebview.api.get_live().then(useLive).catch(()=>{});
+function loadDetails(){try{const a=window.pywebview.api;if(a.get_details)a.get_details().then(r=>{if(r&&Array.isArray(r.D)&&r.D.length>5&&TD){TD.D=r.D;try{afterTD()}catch(e){}}}).catch(()=>{})}catch(e){}}
+function startLive(){if(!IS_EXE())return;setTimeout(loadDetails,2500);$('#meta').insertAdjacentText('beforeend',' · mise à jour MetaTFT…');window.pywebview.api.get_live().then(useLive).catch(()=>{});
   // appli laissée ouverte : nouvelles données MetaTFT toutes les 3 h
   if(!window.__liveTimer)window.__liveTimer=setInterval(()=>{window.pywebview.api.get_live().then(d=>{useLive(d);try{afterTD()}catch(e){}}).catch(()=>{})},3*3600*1000+60000)}
 window.addEventListener('pywebviewready',startLive);
@@ -1176,7 +1187,7 @@ function renderBoardExtras(){if(!BC)return;renderAlt();
 const _openBoard=openBoard;openBoard=function(n){_openBoard(n);if(BC){MISS.clear();renderBoardExtras()}};
 $('#cMiss').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;const f=b.dataset.cm;MISS.has(f)?MISS.delete(f):MISS.add(f);renderAlt()});
 const VSH={jump:'Ta carry dans un coin du fond avec un tank juste à côté : les assassins atterrissent derrière ta ligne et tombent sur lui.',aoe:'Unités espacées d\'une case : un sort de zone n\'en touche qu\'une ou deux. Carry dans un coin.',back:'Carry au fond mais cachée derrière ton meilleur tank, du côté opposé à leur carry : il prend les tirs à sa place.','0':'Placement le plus joué sur MetaTFT pour chaque champion.'};
-function vsPlace(mode){return vsPlaceFor(BC,BPOS,mode)}
+function vsPlace(mode){if(BDET&&BLV){const u=BLV.u,cy=u.includes(BC.carry)?BC.carry:(stageHolder(BC,new Set(u),BPOS)||u[0]);return vsPlaceFor({...BC,units:u,carry:cy},BPOS,mode)}return vsPlaceFor(BC,BPOS,mode)}
 function vsPlaceFor(c,base,mode){const row=i=>Math.floor(i/7),col=i=>i%7,carry=c.carry,cur={...base};
   const others=c.units.filter(u=>u!==carry),fronts=others.filter(u=>row(cur[u]??0)<=1).sort((a,b)=>(COST[b]||0)-(COST[a]||0)),backs=others.filter(u=>!fronts.includes(u));
   const side=col(cur[carry]??21)>=4?6:0,P={},used=new Set();const put=(u,i)=>{if(u==null||P[u]!=null||used.has(i))return false;P[u]=i;used.add(i);return true};
@@ -1187,7 +1198,7 @@ function vsPlaceFor(c,base,mode){const row=i=>Math.floor(i/7),col=i=>i%7,carry=c
   else{const c=side?26:22;put(carry,c);put(fronts[0],c-7);fill(fronts,[3,2,4,1,5,0,6,10,9,11]);fill(backs,mir([24,25,23,16,17]))}
   const free=[...Array(28).keys()].filter(i=>!used.has(i));c.units.forEach(u=>{if(P[u]==null)P[u]=free.shift()});return P}
 $('#vsSeg').addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(!b||!BC)return;const m=b.dataset.vs;
-  if(m==='0'){BPOS=defPos(BC);try{localStorage.removeItem('tftBoard:'+BC.name)}catch(x){}}else{BPOS=vsPlace(m);try{localStorage.setItem('tftBoard:'+BC.name,JSON.stringify(BPOS))}catch(x){}}
+  if(m==='0'){try{localStorage.removeItem(curKey())}catch(x){}BPOS=BDET&&BLV?levelPos(BC,BDET,BLV.u):defPos(BC)}else{BPOS=vsPlace(m);try{localStorage.setItem(curKey(),JSON.stringify(BPOS))}catch(x){}}
   $('#vsSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#vsHint').textContent=VSH[m]+(m==='0'?'':' Tu peux encore déplacer les unités à la main.');drawBoard()});
 
 // ---------- overlay (fenêtre en jeu dans le .exe, mode compact ici) ----------
@@ -1200,7 +1211,7 @@ function exitOverlay(){OVMODE=false;document.body.classList.remove('ovl');OVL.hi
 function openOverlay(){if(IS_EXE()){window.pywebview.api.toggle_overlay().then(s=>{if(!s)window.pywebview.api.toggle_overlay()}).catch(()=>{})}else enterOverlay()}
 function renderOvl(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o);
   const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;
-  const P=stagePlan(c),st=Math.min(2,Math.max(0,o.st??1)),keep=new Set(stageUnits(c,P[st].k));
+  const P=stagePlan(c),st=Math.min(2,Math.max(0,o.st??1)),keep=new Set(stageUnits(c,P[st].k,st));
   let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(e){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
   const at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
   let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
@@ -1214,12 +1225,12 @@ function renderOvl(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   <div class="lbl">Il me manque…</div><div class="cmiss sm">${missHTML(miss,true)}</div>
   <div class="lbl">Augments conseillés</div><div class="agchips">${ag.map(a=>`<span class="agc r${a[1]}" data-ag="${esc(a[0])}">${esc(a[0])}</span>`).join('')||'<span class="tag">—</span>'}</div>
   <p class="note">${IS_EXE()?'Ctrl + Maj + O pour cacher ou afficher.':'Mode compact. La vraie fenêtre au-dessus du jeu est dans l\'appli PC.'}</p>`}
-OVL.addEventListener('change',e=>{if(e.target.id==='ovC'){const o=ovState();setOv({...o,c:e.target.value,miss:[]})}});
+OVL.addEventListener('change',e=>{if(e.target.id==='ovC'){const o=ovState();setOv({...o,c:e.target.value,miss:[],bl:0,lv:0})}});
 OVL.addEventListener('click',e=>{const o=ovState();const s=e.target.closest('[data-st]'),m=e.target.closest('[data-cm]');
   if(s)setOv({...o,st:+s.dataset.st});else if(m){const l=new Set(o.miss||[]);l.has(m.dataset.cm)?l.delete(m.dataset.cm):l.add(m.dataset.cm);setOv({...o,miss:[...l]})}else if(e.target.id==='ovX')exitOverlay()});
 window.addEventListener('storage',e=>{if(OVMODE&&(!e.key||e.key==='tftOv'||e.key.startsWith('tftBoard:')))renderOvl()});
 setInterval(()=>{if(OVMODE){let v='';try{v=localStorage.getItem('tftOv')||'{}'}catch(e){}if(v!==ovLast)renderOvl()}},1500);
-$('#bFollow').addEventListener('click',()=>{if(!BC)return;setOv({c:BC.name,st:STAGE,miss:[...MISS]});closeBoard();openOverlay()});
+$('#bFollow').addEventListener('click',()=>{if(!BC)return;setOv({c:BC.name,st:STAGE,bl:BLV?BLV.l:0,miss:[...MISS]});closeBoard();openOverlay()});
 $('#ovBtn').addEventListener('click',openOverlay);$('#ovOpen').addEventListener('click',openOverlay);
 try{if(new URLSearchParams(location.search).get('overlay')==='1')enterOverlay()}catch(e){}
 window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w==='overlay')enterOverlay()}).catch(()=>{})}catch(e){}
@@ -1246,12 +1257,13 @@ $('#rGo').addEventListener('click',async()=>{const st=$('#rState');
     st.textContent=`${add} partie${add>1?'s':''} ajoutée${add>1?'s':''} à « Mes parties »${skip?` · ${skip} ignorée${skip>1?'s':''} (déjà notées, ou Double Up / autre mode)`:''}.`}
   catch(e){st.textContent='Import impossible : '+(e&&e.message||e)}finally{b.disabled=false}});
 
-function afterTD(){agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
+function afterTD(){try{_DC.clear()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
 try{agIndex();renderAug()}catch(e){}
 // ================= ajouts v2 : objets sur le board, choix de compo avec portraits, panneau « Ce que j'ai », overlay complet, mises à jour =================
 // ---------- persos importants et leurs objets ----------
-function holders(c,pos){const H={},row=u=>Math.floor((pos&&pos[u]!=null?pos[u]:0)/7);H[c.carry]=c.items.slice(0,3);
-  const ok=u=>u!==c.carry&&recFor(u).length;
+function holders(c,pos,keep){const H={},row=u=>Math.floor((pos&&pos[u]!=null?pos[u]:0)/7),inb=u=>!keep||keep.has(u);
+  const sub=keep?stageHolder(c,keep,pos):null;H[sub||c.carry]=c.items.slice(0,3);
+  const ok=u=>u!==c.carry&&u!==sub&&inb(u)&&recFor(u).length;
   const tank=c.units.filter(u=>ok(u)&&row(u)<=1).sort((a,b)=>(COST[b]||0)-(COST[a]||0))[0];
   const sec=c.units.filter(u=>ok(u)&&row(u)>=2).sort((a,b)=>(COST[b]||0)-(COST[a]||0))[0];
   for(const u of [tank,sec])if(u)H[u]=recFor(u).map(tr).filter(x=>RCPm()[x]).slice(0,3);
@@ -1306,19 +1318,21 @@ function pivotsFor(c){const S=new Set(c.units);return COMPS.filter(x=>x!==c).map
 function ovSec(o,key,title,body){const op=(o.open||['plan']).includes(key);return `<details class="ovs" data-sec="${key}"${op?' open':''}><summary>${title}</summary>${body}</details>`}
 renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o);
   const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;
-  const P=stagePlan(c),st=Math.min(2,Math.max(0,o.st??1)),keep=new Set(stageUnits(c,P[st].k));
+  const P=stagePlan(c),st=Math.min(2,Math.max(0,o.st??1));let keep=new Set(stageUnits(c,P[st].k,st));
   let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(e){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
-  const H=holders(c,pos),at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
+  const D=detOf(c),LVS=D?detLevels(c,D):null,LV=LVS?(LVS.find(x=>x.l===o.bl)||defLevel(LVS,c)):null;
+  if(LV){keep=new Set(LV.u);pos=boardPos(c,D,LV)}
+  const H=holders(c,pos,keep),at={};for(const u in pos)if(keep.has(u))at[pos[u]]=u;
   let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
     if(u){const s=stars(c,u);b+=`<div class="hex u" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span>${H[u]&&H[u].length?`<span class="it">${H[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
-  const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6),mini=!!o.mini,g=Math.max(0,Math.min(200,+o.g||0)),lv=o.lv||[5,7,8][st],ck=Math.min(5,COST[c.carry]||4);
+  const miss=new Set(o.miss||[]),{blocked,alts}=altFor(c,miss),ag=augsFor(c,6),mini=!!o.mini,g=Math.max(0,Math.min(200,+o.g||0)),lv=o.lv||(LV?Math.min(10,Math.max(4,LV.l)):[5,7,8][st]),ck=Math.min(5,COST[c.carry]||4);
   const inter=Math.min(5,Math.floor(g/10)),spend=g>=50?g-50:g-inter*10;
   const holdersHTML=Object.entries(H).filter(([u,l])=>l.length).map(([u,l])=>`<div class="hrow"><img src="${pic(u)}" alt="" data-u="${esc(u)}" onerror="this.remove()"><span>${esc(u)}</span><div>${l.map(i=>`<span class="chip i${blocked.includes(i)?' off':''}" data-i="${esc(i)}">${ii(i)||''}${esc(i)}</span>`).join('')}</div></div>`).join('');
   OVL.innerHTML=`<div class="ovh"><select id="ovC" aria-label="Compo suivie">${COMPS.map(x=>`<option${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="x2 ovm" id="ovMini" title="${mini?'Mode complet':'Mode mini'}" aria-label="${mini?'Mode complet':'Mode mini'}">${mini?'▢':'–'}</button>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
-  <div class="seg" id="ovSt">${P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s.replace(' (reroll)',''))}</small></button>`).join('')}</div>
+  <div class="seg" id="ovSt">${LVS?LVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===LV}">Niv. ${L.l}<small>${esc(L.t||'')}</small></button>`).join(''):P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s.replace(' (reroll)',''))}</small></button>`).join('')}</div>
   <div class="board ovbd">${b}</div>
   ${mini?'':`
-  ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${stagePlanTips(c,st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
+  ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${D&&lvTimeline(D)?`<li><b>${esc(lvTimeline(D))}</b></li>`:''}${LV&&LV.early&&LV.w?`<li>Ce board gagne ${Math.round(LV.w*100)} % de ses rounds.</li>`:''}${stagePlanTips(c,LV?(LV.l<=5?0:LV.l<=7?1:2):st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
   ${ovSec(o,'items','Objets',`${holdersHTML}<div class="lbl">Il me manque…</div><div class="cmiss sm">${missHTML(miss,true)}</div>${miss.size&&blocked.length?`<div class="lbl">À la place sur ${esc(c.carry)}</div><div class="units">${alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')||'<span class="tag">Garde tes composants.</span>'}</div>`:''}`)}
   ${ovSec(o,'eco','Éco rapide',`<div class="ovg"><button data-g="-10">−10</button><button data-g="-1">−1</button><output>${g} PO</output><button data-g="1">+1</button><button data-g="10">+10</button></div><p class="ovl-p">Intérêts : <b>+${inter} PO</b> · dépensable sans perdre d'intérêts : <b>${spend} PO</b>${g<50?` · encore ${50-g} PO pour le max`:''}</p>`)}
   ${ovSec(o,'odds','Taux du shop',`<div class="ovlv">${[4,5,6,7,8,9,10].map(n=>`<button data-lv="${n}" aria-pressed="${n===lv}">${n}</button>`).join('')}</div><div class="odds">${ODDS[lv].map((p,k)=>`<div class="${k+1===ck?'me':''}"><span>${k+1} coût${k?'s':''}</span><i style="--w:${p}%"></i><b>${p} %</b></div>`).join('')}</div><p class="ovl-p">Ta carry ${esc(c.carry)} coûte ${COST[c.carry]||'?'} PO. Taux du Set 18 : ils peuvent bouger un peu avec le Set 19.</p>`)}
@@ -1332,9 +1346,13 @@ OVL.addEventListener('click',e=>{const o=ovState(),t=e.target;
   const gb=t.closest('[data-g]'),lb=t.closest('[data-lv]'),vb=t.closest('[data-ovs]'),pv=t.closest('[data-pv]');
   if(gb)setOv({...o,g:Math.max(0,Math.min(200,(+o.g||0)+ +gb.dataset.g))});
   else if(lb)setOv({...o,lv:+lb.dataset.lv});
-  else if(pv)setOv({...o,c:pv.dataset.pv,miss:[],lv:0});
-  else if(vb){const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;let pos=null;try{pos=JSON.parse(localStorage.getItem('tftBoard:'+c.name)||'null')}catch(x){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c);
-    try{if(vb.dataset.ovs==='0')localStorage.removeItem('tftBoard:'+c.name);else localStorage.setItem('tftBoard:'+c.name,JSON.stringify(vsPlaceFor(c,pos,vb.dataset.ovs)))}catch(x){}renderOvl()}
+  else if(pv)setOv({...o,c:pv.dataset.pv,miss:[],lv:0,bl:0});
+  else if(t.closest('[data-bl]'))setOv({...o,bl:+t.closest('[data-bl]').dataset.bl,lv:0});
+  else if(vb){const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(!c)return;const D=detOf(c),LVS=D?detLevels(c,D):null,LV=LVS?(LVS.find(x=>x.l===o.bl)||defLevel(LVS,c)):null;
+    let pos=null,cc=c,key='tftBoard:'+c.name;
+    if(LV){pos=boardPos(c,D,LV);key=bkey(c,LV);cc={...c,units:LV.u,carry:LV.u.includes(c.carry)?c.carry:(stageHolder(c,new Set(LV.u),pos)||LV.u[0])}}
+    else{try{pos=JSON.parse(localStorage.getItem(key)||'null')}catch(x){}if(!pos||!c.units.every(u=>typeof pos[u]==='number'))pos=defPos(c)}
+    try{if(vb.dataset.ovs==='0')localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(vsPlaceFor(cc,pos,vb.dataset.ovs)))}catch(x){}renderOvl()}
   else if(t.closest('#ovMini')){const m=!o.mini;setOv({...o,mini:m});if(IS_EXE())try{window.pywebview.api.ov_mini(m)}catch(x){}}});
 OVL.addEventListener('toggle',e=>{const d=e.target.closest&&e.target.closest('details[data-sec]');if(!d)return;const o=ovState();const s=new Set(o.open||['plan']);d.open?s.add(d.dataset.sec):s.delete(d.dataset.sec);const n={...o,open:[...s]};try{localStorage.setItem('tftOv',JSON.stringify(n))}catch(x){}ovLast=JSON.stringify(n)},true);
 OVL.addEventListener('input',e=>{if(e.target.id!=='ovOp')return;const v=+e.target.value;const o={...ovState(),op:v};try{localStorage.setItem('tftOv',JSON.stringify(o))}catch(x){}ovLast=JSON.stringify(o);
@@ -1359,6 +1377,42 @@ document.addEventListener('click',e=>{if(e.target.id==='uRe')window.pywebview.ap
 $('#uState').textContent='Les mises à jour automatiques sont dans l\'appli PC. La version en ligne (Claude) est toujours à jour.';
 window.addEventListener('pywebviewready',()=>{try{window.pywebview.api.whoami().then(w=>{if(w==='main')setTimeout(checkUpd,1500)}).catch(()=>{})}catch(e){}});
 try{renderOvl()}catch(e){}
+// ================= ajouts v3 : vrais boards MetaTFT par niveau (début de partie cohérent) =================
+var _DC=new Map(),BDET=null,BLV=null,BLVS=null;
+function detOf(c){if(!c||!TD||!Array.isArray(TD.D)||!TD.D.length)return null;const key=c.name+'|'+c.units.join(',')+'|'+TD.D.length;if(_DC.has(key))return _DC.get(key);
+  const S=new Set(c.units.map(nk));let best=null,bj=0;for(const d of TD.D){const R=[...new Set(d.u.map(nk))];const i=R.filter(x=>S.has(x)).length;const j=i/((S.size+R.length-i)||1);if(j>bj){bj=j;best=d}}
+  const r=bj>=0.6?best:null;_DC.set(key,r);return r}
+function detLevels(c,d){const L=[];const fix=u=>tr(u);
+  for(const l of Object.keys(d.e).map(Number).sort((a,b)=>a-b))if(l>=4&&l<=7)L.push({l,u:[...new Set(d.e[l][0].map(fix))],w:d.e[l][1],early:true});
+  for(const l of Object.keys(d.f).map(Number).filter(l=>l>=8&&l<=10).sort((a,b)=>a-b))L.push({l,u:[...new Set(d.f[l].map(fix))],early:false});
+  if(!L.some(x=>!x.early))L.push({l:8,u:c.units.slice(),early:false});
+  return L.map(x=>({...x,t:d.lv[x.l]||(x.l<=4?'2-1':'')}))}
+function defLevel(L,c){const m=c&&/Reroll niv\. (\d)/.exec(c.style);if(m){const x=L.find(y=>y.l===+m[1]);if(x)return x}return L.find(x=>x.l===8)||L.filter(x=>!x.early).pop()||L[L.length-1]}
+function bkey(c,L){return 'tftBoard:'+c.name+(L?':L'+L.l:'')}
+function levelPos(c,d,units){const pos={},used=new Set(),pd={};for(const k in d.p)pd[nk(k)]=d.p[k];
+  const order=[...units].sort((a,b)=>(b===c.carry)-(a===c.carry)||(COST[b]||0)-(COST[a]||0));
+  for(const u of order){const cell=pd[nk(u)];if(cell){const i=cellIdx(cell);if(!used.has(i)){pos[u]=i;used.add(i)}}}
+  const rest=units.filter(u=>pos[u]==null);
+  if(rest.length){const tmp=defPos({units:rest,carry:rest.includes(c.carry)?c.carry:rest[0],name:c.name});
+    for(const u of rest){let i=tmp[u];if(i==null||used.has(i)){const r=Math.floor((i??21)/7);i=[...Array(28).keys()].find(x=>!used.has(x)&&Math.floor(x/7)===r)??[...Array(28).keys()].find(x=>!used.has(x))}pos[u]=i;used.add(i)}}
+  return pos}
+function boardPos(c,d,L){let p=null;try{p=JSON.parse(localStorage.getItem(bkey(c,L))||'null')}catch(e){}const base=levelPos(c,d,L.u);if(!p)return base;
+  const out={},used=new Set();for(const u of L.u)if(typeof p[u]==='number'&&!used.has(p[u])){out[u]=p[u];used.add(p[u])}
+  for(const u of L.u)if(out[u]==null){let i=base[u];if(used.has(i))i=[...Array(28).keys()].find(x=>!used.has(x));out[u]=i;used.add(i)}return out}
+function curKey(){return BDET&&BLV?bkey(BC,BLV):'tftBoard:'+BC.name}
+function curKeep(){return BDET&&BLV?BLV.u:stageUnits(BC,stagePlan(BC)[STAGE].k,STAGE)}
+function lvTimeline(d){const t=[5,6,7,8,9].filter(l=>d.lv[l]).map(l=>`niv. ${l} en ${d.lv[l]}`);return t.length?'Montée : '+t.join(' · '):''}
+function renderLvSeg(){$('#stageSeg').innerHTML=BLVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===BLV}">Niv. ${L.l}${L.t?` <small style="opacity:.7">${esc(L.t)}</small>`:''}</button>`).join('');
+  const sub=stageHolder(BC,new Set(BLV.u),BPOS);
+  $('#stageHint').textContent=(BLV.early?`Board le plus joué au niveau ${BLV.l} pour cette compo (MetaTFT)${BLV.w?` · ${Math.round(BLV.w*100)} % de rounds gagnés`:''}.`+(sub?` Ta carry ${BC.carry} n'est pas encore là : construis ses objets sur ${sub}.`:''):`Board final le plus joué au niveau ${BLV.l} (MetaTFT).`)+(lvTimeline(BDET)?' '+lvTimeline(BDET)+'.':'')}
+function setLevel(l){const L=BLVS.find(x=>x.l===l);if(!L)return;BLV=L;BPOS=boardPos(BC,BDET,BLV);BSEL=null;renderLvSeg();drawBoard();try{renderBoardExtras()}catch(e){}}
+$('#stageSeg').addEventListener('click',e=>{const b=e.target.closest('[data-bl]');if(b&&BDET)setLevel(+b.dataset.bl)});
+const _openBoard2=openBoard;openBoard=function(n){_openBoard2(n);if(!BC)return;BDET=detOf(BC);
+  if(BDET){BLVS=detLevels(BC,BDET);BLV=defLevel(BLVS,BC);BPOS=boardPos(BC,BDET,BLV);renderLvSeg();drawBoard();$('#bStars').innerHTML=[...new Set([...BC.units])].map(u=>uchip(BC,u)).join('')}else{BLV=null;BLVS=null}};
+const _closeBoard=closeBoard;
+// augments MetaTFT de la compo en premier
+const _augsFor=augsFor;augsFor=function(c,max){const base=_augsFor(c,max);const d=detOf(c);if(!d||!d.a||!d.a.length)return base;
+  const top=d.a.map(n=>AGX[nk(n)]).filter(Boolean);return [...new Map([...top,...base].map(a=>[a[0],a])).values()].slice(0,max)};
 $('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
 
 }

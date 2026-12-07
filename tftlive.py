@@ -595,6 +595,9 @@ def run(webview, index_path):
             toggle()
             return state["shown"]
 
+        def get_details(self):
+            return get_details()
+
         def check_update(self):
             return check_update()
 
@@ -684,3 +687,92 @@ def run(webview, index_path):
         threading.Thread(target=hotkey, daemon=True).start()
     # private_mode=False + storage_path : tes parties et boards restent sauvegardes
     webview.start(private_mode=False, storage_path=storage, http_server=True)
+
+
+# ================================================================ details par compo (debut de partie, niveaux, placement)
+DETAILS = "https://api-hc.metatft.com/tft-comps-api/comp_details?comp=%s&cluster_id=%s"
+DETAILS_FILE = os.path.join(CACHE_DIR, "details_cache.json")
+
+
+def _split(s):
+    return [x.strip() for x in re.split(r"[&,]", s or "") if x.strip()]
+
+
+def compact_detail(R, k, cdc):
+    """Resume d'une compo MetaTFT (noms d'API) : boards par niveau, timings, placement, augments."""
+    e, f, lv, p = {}, {}, {}, {}
+    for lvl, arr in (R.get("early_options") or {}).items():
+        if arr:
+            b = max(arr, key=lambda x: x.get("count", 0))
+            e[lvl] = [_split(b.get("unit_list")), round(b.get("win") or 0, 3), b.get("count", 0)]
+    for lvl, arr in (R.get("options") or {}).items():
+        if arr:
+            b = max(arr, key=lambda x: x.get("score", 0))
+            if b.get("count", 0) >= 50:
+                f[lvl] = [_split(b.get("units_list")), 0, b.get("count", 0)]
+    for x in R.get("levels") or []:
+        if x.get("stage"):
+            lv[str(x["level"])] = "%s-%s" % (x["stage"], x["round"])
+    for u, o in ((R.get("positioning") or {}).get("units") or {}).items():
+        pos = o.get("positions") or []
+        if pos:
+            p[u] = int(str(pos[0]["cell"]).replace("cell_", ""))
+    a = [x["aug"] for x in sorted(R.get("augments") or [], key=lambda x: -x.get("pcnt", 0))[:6]]
+    return {"k": k, "u": _split(cdc.get("units_string")), "st": cdc.get("stars") or [], "e": e, "f": f, "lv": lv, "p": p, "a": a}
+
+
+def build_details(det, unit_name, aug_name):
+    """Convertit les noms d'API en noms affiches par l'appli."""
+    def un(api):
+        n = unit_name(api) or ""
+        n = re.sub(r"^\d+Star", "", n).split("_")[0]
+        if n.startswith(("Seraphine", "Séraphine")):
+            n = "Seraphine"
+        return NAME_FIX.get(n, n)
+    out = []
+    for d in det:
+        out.append({"u": [un(x) for x in d["u"]], "st": [un(x) for x in d["st"]],
+                    "e": {l: [[un(x) for x in v[0]], v[1]] for l, v in d["e"].items()},
+                    "f": {l: [un(x) for x in v[0]] for l, v in d["f"].items()},
+                    "lv": d["lv"], "p": {un(u): c for u, c in d["p"].items()},
+                    "a": [aug_name.get(x, x) for x in d["a"]]})
+    return out
+
+
+def get_details(force=False):
+    """Details de toutes les compos (telecharge en parallele, cache 12 h)."""
+    try:
+        if not force and os.path.exists(DETAILS_FILE) and time.time() - os.path.getmtime(DETAILS_FILE) < 12 * 3600:
+            with open(DETAILS_FILE, encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        L = _lookups()
+        names = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"]) for u in L.get("units", [])}
+        unit_name = lambda api: NAME_FIX.get(names.get(api) or guess_name(api), names.get(api) or guess_name(api))
+        aug_name = {a["apiName"]: a["name"] for a in L.get("augments", [])}
+        cdata = fetch_json(COMPS)
+        cid = cdata["results"]["data"].get("cluster_id")
+        cds = cdata["results"]["data"]["cluster_details"]
+        ids = [k for k, c in cds.items() if (c.get("overall") or {}).get("count", 0) >= 1500]
+
+        def one(k):
+            try:
+                return compact_detail(fetch_json(DETAILS % (k, cid), timeout=30)["results"], k, cds[k])
+            except Exception:
+                return None
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            det = [d for d in ex.map(one, ids) if d]
+        data = {"ok": True, "D": build_details(det, unit_name, aug_name)}
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(DETAILS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return data
+    except Exception as e:
+        try:
+            with open(DETAILS_FILE, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {"ok": False, "error": str(e)}
