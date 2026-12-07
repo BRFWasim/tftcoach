@@ -601,7 +601,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:30px}
       <div><div class="lbl">Augments conseillés</div><div class="agchips" id="bAug"></div></div>
     </div>
     <div class="row" style="margin-top:14px"><button class="btnc" id="bFollow">Suivre en partie (overlay)</button><button class="ghost" id="bCopy">Copier dans « Mon board »</button></div>
-    <p class="note">Placement de départ : les cases où chaque champion est le plus joué (stats MetaTFT du Set 19). Adapte-le selon l'adversaire. Étoiles : règle générale (en Reroll, 3★ sur les unités du coût de ton niveau de reroll ; sinon 2★, 1★ pour les 5 coûts).</p>
+    <p class="note">Boards, placements, moments pour monter de niveau et unités à 3★ : stats MetaTFT du Set 19 (Platine+). Adapte le placement selon l'adversaire.</p>
   </div>
 </div>
 
@@ -1060,7 +1060,7 @@ function tipUnit(name){const hit=UIX[nk(name)];if(!hit)return '';const [n,u]=hit
   ${trs?`<div class="tr">Types : ${trs}</div>`:''}${recHTML(n)}`}
 function tipTrait(t){const T=TD&&TD.T[t];if(!T)return '';return `<div class="th"><div><h4>${esc(t)}</h4></div></div>${T.d?`<p>${hl(T.d)}</p>`:''}${T.b.filter(b=>b[0]>0).map(b=>`<p>${hl(b[1])}</p>`).join('')}`}
 function tipItem(name){const hit=IIX[nk(name)]||IIX[nk(EN[name]||'')];if(!hit)return '';const [n,i]=hit;const rc=recipeOf(name);
-  return `<div class="th">${ii(name,'tipi')||''}<div><h4>${esc(n)}</h4>${rc?`<div class="sub">${esc(rc)}</div>`:''}</div></div>${i.s?`<div class="st">${esc(i.s)}</div>`:''}<p>${hl(i.d)}</p>`}
+  return `<div class="th">${ii(name,'tipi')||''}<div><h4>${esc(n)}</h4></div>${rcpIcons(name)}</div>${i.s?`<div class="st">${esc(i.s)}</div>`:''}<p>${hl(i.d)}</p>`}
 const TIP=$('#tip');let tipEl=null;
 function placeTip(x,y){const r=TIP.getBoundingClientRect();let L=x+16,T=y+16;if(L+r.width>innerWidth-8)L=x-r.width-16;if(T+r.height>innerHeight-8)T=Math.max(8,innerHeight-r.height-8);TIP.style.left=Math.max(8,L)+'px';TIP.style.top=T+'px'}
 document.addEventListener('mouseover',e=>{if(!TD||DRAG)return;const el=e.target.closest('[data-u],[data-i],[data-ch],[data-tr],[data-ag]');if(!el){if(tipEl){TIP.hidden=true;tipEl=null}return}if(el===tipEl)return;
@@ -1180,7 +1180,7 @@ function missHTML(miss,small){return CMP.map(x=>{const f=tr(x);return `<button d
 function renderAlt(){const box=$('#altItems');$('#cMiss').innerHTML=missHTML(MISS);
   if(!MISS.size){box.innerHTML=`<p class="hint" style="margin:6px 0 0">Je te dis quoi construire à la place sur ${esc(BC.carry)}.</p>`;return}
   const {blocked,alts}=altFor(BC,MISS);
-  box.innerHTML=blocked.length?`<div class="altl"><span class="lbl">Bloqué :</span>${blocked.map(i=>`<span class="chip i off" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')}</div><div class="altl"><span class="lbl">À la place :</span>${alts.length?alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}<small class="rc2">${esc(RCP[i].join(' + '))}</small></span>`).join(''):'<span class="tag">Pas d\'alternative connue : garde tes composants pour plus tard.</span>'}</div>`:`<p class="hint" style="margin:6px 0 0">Aucun objet de ${esc(BC.carry)} n'utilise ce composant : rien à changer.</p>`}
+  box.innerHTML=blocked.length?`<div class="altl"><span class="lbl">Bloqué :</span>${blocked.map(i=>`<span class="chip i off" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')}</div><div class="altl"><span class="lbl">À la place :</span>${alts.length?alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}${rcpIcons(i)}</span>`).join(''):'<span class="tag">Pas d\'alternative connue : garde tes composants pour plus tard.</span>'}</div>`:`<p class="hint" style="margin:6px 0 0">Aucun objet de ${esc(BC.carry)} n'utilise ce composant : rien à changer.</p>`}
 function renderBoardExtras(){if(!BC)return;renderAlt();
   const l=augsFor(BC,6);$('#bAug').innerHTML=l.length?l.map(a=>`<span class="agc r${a[1]}" data-ag="${esc(a[0])}">${agIcon(a,'agi2')}${esc(a[0])}</span>`).join(''):'<span class="tag">Chargement…</span>';
   $('#vsSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));$('#vsHint').textContent=''}
@@ -1268,8 +1268,9 @@ function holders(c,pos,keep){const H={},row=u=>Math.floor((pos&&pos[u]!=null?pos
   const sec=c.units.filter(u=>ok(u)&&row(u)>=2).sort((a,b)=>(COST[b]||0)-(COST[a]||0))[0];
   for(const u of [tank,sec])if(u)H[u]=recFor(u).map(tr).filter(x=>RCPm()[x]).slice(0,3);
   return H}
+function rcpIcons(x){const r=RCPm()[x];return r?`<span class="rcp" title="${esc(r.join(' + '))}">${ii(r[0],'rci')||esc(r[0])}<em>+</em>${ii(r[1],'rci')||esc(r[1])}</span>`:''}
 function recHTML(n){const l=recFor(n).map(tr).slice(0,4);if(!l.length)return '';const R=RCPm();
-  return `<div class="trec"><div class="lb">Objets conseillés</div>${l.map(x=>`<div class="ri">${ii(x,'rii')||'<i class="rii"></i>'}<span><b>${esc(x)}</b>${R[x]?`<small>${esc(R[x].join(' + '))}</small>`:''}</span></div>`).join('')}</div>`}
+  return `<div class="trec"><div class="lb">Objets conseillés</div>${l.map(x=>`<div class="ri">${ii(x,'rii')||'<i class="rii"></i>'}<b>${esc(x)}</b>${rcpIcons(x)}</div>`).join('')}</div>`}
 
 // ---------- menus de compo avec le portrait de la carry ----------
 function compOf(v){return COMPS.find(x=>x.name===v)}
@@ -1533,6 +1534,15 @@ body.ovl main{padding:0}
 #ovl .note{font-size:12px;margin:0}
 
 /* ajouts v2 */
+.trec .ri{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center}
+.trec .ri b{font-size:13px;color:#fff;font-weight:600}
+.rcp{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:auto}
+.rcp em{font-style:normal;color:var(--mut);font-size:11px}
+.rcp .rci,img.rci{width:22px!important;height:22px!important;border-radius:4px;margin:0!important}
+.tip .th .rcp{align-self:center}
+.trec .ri .rcp,.tip .rcp{display:inline-flex!important;flex-direction:row}
+.chip .rcp{margin-left:6px}.chip .rcp .rci{width:18px!important;height:18px!important}
+
 .cav{width:40px;height:40px;border-radius:8px;object-fit:cover;border:2px solid #3d4460;flex:none}
 .tiles{display:flex;flex-wrap:wrap;gap:6px}
 .utl{position:relative;display:grid;justify-items:center;width:58px;cursor:default}
