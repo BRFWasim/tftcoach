@@ -263,6 +263,7 @@ td.n,th.r{text-align:end;white-space:nowrap}
       <p class="hint" style="margin:0">Fais glisser un champion sur le plateau, ou clique-le puis clique une case. Passe la souris dessus pour voir sa compétence.</p>
       <div class="srch" style="margin-top:10px"><input id="palQ" placeholder="Chercher un champion…" autocomplete="off" aria-label="Chercher un champion"></div>
       <div class="costs" id="palCost"><button aria-pressed="true" data-v="0">Tous</button><button aria-pressed="false" data-v="1">1</button><button aria-pressed="false" data-v="2">2</button><button aria-pressed="false" data-v="3">3</button><button aria-pressed="false" data-v="4">4</button><button aria-pressed="false" data-v="5">5</button><button aria-pressed="false" data-v="7">7</button></div>
+      <select id="palTrait" class="paltr" aria-label="Filtrer par type"><option value="">Tous les types</option></select>
       <div class="pal" id="pal"></div>
     </div>
     <div class="bwrap">
@@ -270,6 +271,7 @@ td.n,th.r{text-align:end;white-space:nowrap}
       <div class="side3" style="margin-top:8px"><span>Côté ennemi ↑</span><span>Rang du fond ↓</span></div>
       <div class="board" id="myBoard"></div>
       <div class="row"><button class="ghost" id="bClear">Vider le plateau</button></div>
+      <div id="mbAug" class="mbaug"></div>
     </div>
     <div class="panel ed">
       <h2>Types</h2>
@@ -1004,7 +1006,7 @@ try{MB=JSON.parse(localStorage.getItem('tftMB')||'null')||MB;SAVED=JSON.parse(lo
 const okU=o=>{const r={};if(o&&typeof o==='object')for(const k in o){const u=o[k],i=+k;if(i>=0&&i<28&&u&&typeof u.n==='string')r[i]={n:u.n.slice(0,30),s:[1,2,3].includes(u.s)?u.s:2,it:Array.isArray(u.it)?u.it.filter(x=>typeof x==='string').slice(0,3):[]}}return r};
 if(!MB||typeof MB!=='object')MB={name:'',units:{}};MB={name:String(MB.name||'').slice(0,30),units:okU(MB.units)};if(!Array.isArray(SAVED))SAVED=[];SAVED=SAVED.filter(b=>b&&typeof b.name==='string').map(b=>({name:b.name.slice(0,30),units:okU(b.units)}));
 function mbStore(){try{localStorage.setItem('tftMB',JSON.stringify(MB));localStorage.setItem('tftSaved',JSON.stringify(SAVED))}catch(e){}}
-function renderPal(){const q=norm($('#palQ').value);$('#pal').innerHTML=ALLCH.filter(n=>(!palCost||COST[n]===palCost)&&(!q||norm(n).includes(q))).map(n=>`<button style="--kc:${KC[COST[n]]}" class="${PSEL===n?'on':''}" data-ch="${esc(n)}">${av(n)}${esc(n)}</button>`).join('')||'<span class="tag">Aucun</span>'}
+function renderPal(){const q=norm($('#palQ').value);$('#pal').innerHTML=ALLCH.filter(n=>(!palCost||COST[n]===palCost)&&(!q||norm(n).includes(q))&&(!palTr||((UIX[nk(n)]||[0,{}])[1].t||[]).includes(palTr))).map(n=>`<button style="--kc:${KC[COST[n]]}" class="${PSEL===n?'on':''}" data-ch="${esc(n)}">${av(n)}${esc(n)}</button>`).join('')||'<span class="tag">Aucun</span>'}
 function hexHTML(i,u){if(!u)return `<button class="hex" data-h="${i}" aria-label="Case vide"></button>`;const k=COST[u.n]||0,ini=u.n.replace(/[^A-Za-zÀ-ÿ]/g,'').slice(0,2);
   return `<button data-u="${esc(u.n)}" class="hex u${USEL===i?' selh':''}" style="--kc:${KC[k]||'#666'}" data-h="${i}" aria-label="${esc(u.n)}, ${u.s} étoiles"><img class="hp" src="${pic(u.n)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${u.s}">${starTxt(u.s)}</span><span class="ini">${esc(ini)}</span><span class="nm">${esc(u.n)}</span>${u.it&&u.it.length?`<span class="it">${u.it.map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></button>`}
 function recFor(n){if(!TD||!TD.R)return[];for(const k in TD.R)if(nk(k)===nk(n))return TD.R[k];return[]}
@@ -1025,6 +1027,7 @@ function renderMB(){
     let rec=[];try{rec=recFor(u.n)}catch(e){}
     $('#edBody').innerHTML=`<div class="lbl">Étoiles</div><div class="sbtn">${[1,2,3].map(s=>`<button data-s="${s}" aria-pressed="${u.s===s}">${starTxt(s)}</button>`).join('')}</div><div class="lbl" style="margin-top:14px">Objets</div>${[0,1,2].map(opts).join('')}${rec.length?`<div class="lbl" style="margin-top:14px">Objets suggérés (MetaTFT)</div><div class="sugg">${rec.map(x=>`<button data-add="${esc(x)}" data-i="${esc(x)}" title="Ajouter">${ii(x)||''}<span>${esc(x)}</span></button>`).join('')}</div>`:''}<div class="row" style="margin-top:12px"><button class="ghost" id="uDel">Retirer du plateau</button></div>`}
   try{renderTraits()}catch(e){}
+  try{renderMbAug()}catch(e){}
   $('#savedList').innerHTML=SAVED.map((b,k)=>`<div><button class="ld" data-ld="${k}">${esc(b.name)} <span class="cnt">· ${Object.keys(b.units).length}</span></button><button class="x2" data-del="${k}" aria-label="Supprimer ${esc(b.name)}">×</button></div>`).join('')||'<span class="tag">Aucun board sauvegardé.</span>';
   mbStore();
 }
@@ -1257,7 +1260,7 @@ $('#rGo').addEventListener('click',async()=>{const st=$('#rState');
     st.textContent=`${add} partie${add>1?'s':''} ajoutée${add>1?'s':''} à « Mes parties »${skip?` · ${skip} ignorée${skip>1?'s':''} (déjà notées, ou Double Up / autre mode)`:''}.`}
   catch(e){st.textContent='Import impossible : '+(e&&e.message||e)}finally{b.disabled=false}});
 
-function afterTD(){try{_DC.clear()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
+function afterTD(){try{_DC.clear()}catch(e){}try{fillPalTrait();renderMbAug()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
 try{agIndex();renderAug()}catch(e){}
 // ================= ajouts v2 : objets sur le board, choix de compo avec portraits, panneau « Ce que j'ai », overlay complet, mises à jour =================
 // ---------- persos importants et leurs objets ----------
@@ -1414,6 +1417,25 @@ const _closeBoard=closeBoard;
 // augments MetaTFT de la compo en premier
 const _augsFor=augsFor;augsFor=function(c,max){const base=_augsFor(c,max);const d=detOf(c);if(!d||!d.a||!d.a.length)return base;
   const top=d.a.map(n=>AGX[nk(n)]).filter(Boolean);return [...new Map([...top,...base].map(a=>[a[0],a])).values()].slice(0,max)};
+
+// ---------- Mon board : filtre par type + compo proche et augments conseillés ----------
+var palTr='';
+function fillPalTrait(){const s=$('#palTrait');if(!TD||!TD.T||s.options.length>1)return;const cnt={};for(const n of ALLCH){const h=UIX[nk(n)];if(h)(h[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1)}
+  s.innerHTML='<option value="">Tous les types</option>'+Object.keys(TD.T).filter(t=>TD.T[t].ty!=='unique'&&cnt[t]).sort((a,b)=>a.localeCompare(b,'fr')).map(t=>`<option value="${esc(t)}">${esc(t)} (${cnt[t]})</option>`).join('')}
+$('#palTrait').addEventListener('change',e=>{palTr=e.target.value;renderPal()});
+function mbActive(){const cnt={},seen=new Set();for(const u of Object.values(MB.units)){const h=UIX[nk(u.n)];if(h&&!seen.has(nk(u.n))){seen.add(nk(u.n));(h[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1)}(u.it||[]).forEach(x=>{const t=embTrait(x);if(t)cnt[t]=(cnt[t]||0)+1})}
+  const act={};for(const [t,n] of Object.entries(cnt)){const T=TD.T[t];if(!T||T.ty==='unique')continue;const bp=T.b.map(b=>b[0]).filter(x=>x>0).sort((a,b)=>a-b);if(bp.length&&n>=bp[0])act[t]=n}return act}
+function renderMbAug(){const box=$('#mbAug');if(!box||!TD)return;const units=[...new Set(Object.values(MB.units).map(u=>u.n))];
+  if(units.length<4){box.innerHTML=`<p class="hint" style="margin:14px 0 0">Pose au moins 4 champions : je te dis à quelle compo méta ton board ressemble et quels augments prendre.</p>`;return}
+  const S=new Set(units.map(nk));let best=null,bj=0;for(const c of COMPS){const C=new Set(c.units.map(nk));const i=[...C].filter(x=>S.has(x)).length;const j=i/((S.size+C.size-i)||1);if(j>bj){bj=j;best=c}}
+  const act=mbActive(),ord='SABCD',w=a=>Math.max(0,...a[4].map(t=>act[t]||0));
+  const D=best&&bj>=0.35?detOf(best):null;const top=D&&D.a?D.a.map(n=>AGX[nk(n)]).filter(Boolean):[];
+  const trait=(TD.A||[]).filter(a=>a[4].some(t=>act[t])&&'SAB'.includes(a[2])).sort((x,y)=>ord.indexOf(x[2])-ord.indexOf(y[2])||w(y)-w(x));
+  const gen=(TD.A||[]).filter(a=>!a[4].length&&a[2]==='S'&&(a[6]||[]).includes('combat'));
+  const list=[...new Map([...top,...trait.slice(0,6),...gen].map(a=>[a[0],a])).values()].slice(0,8);
+  box.innerHTML=`<div class="mbres">${best&&bj>=0.35?`<div class="mbcomp"><img src="${pic(best.carry)}" alt="" onerror="this.remove()"><div><span class="lbl" style="margin:0">Ton board ressemble à</span><b>${esc(best.name)}</b><small>${Math.round(bj*100)} % des unités en commun · ${best.avg.toFixed(2)} place moy.</small></div><button class="ghost" data-board="${esc(best.name)}">Voir le board</button></div>`:`<p class="hint" style="margin:0">Pas de compo méta proche : augments choisis d'après tes types actifs.</p>`}
+  <div class="lbl" style="margin-top:12px">Augments conseillés pour ce board</div><div class="agg">${list.map(a=>agCard(a,top.includes(a)||a[4].some(t=>act[t]))).join('')||'<span class="tag">Active au moins un type pour avoir des conseils.</span>'}</div>
+  <p class="note" style="margin-top:8px">En vert : pris par les joueurs de cette compo (MetaTFT) ou liés à tes types actifs.</p></div>`}
 $('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
 
 }
@@ -1534,6 +1556,14 @@ body.ovl main{padding:0}
 #ovl .note{font-size:12px;margin:0}
 
 /* ajouts v2 */
+.paltr{width:100%;min-height:40px;margin-top:8px;border-radius:6px;padding:0 10px;color:#fff}
+.mbaug{margin-top:6px}
+.mbres{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.mbcomp{display:flex;gap:10px;align-items:center;background:#161925;border:1px solid var(--line);border-radius:8px;padding:8px}
+.mbcomp img{width:46px;height:46px;border-radius:8px;object-fit:cover}
+.mbcomp>div{display:grid;flex:1;min-width:0;line-height:1.3}.mbcomp b{color:#fff;font-size:15px}.mbcomp small{color:var(--mut);font-size:12px}
+.mbres .agg{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+
 .trec .ri{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center}
 .trec .ri b{font-size:13px;color:#fff;font-weight:600}
 .rcp{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:auto}

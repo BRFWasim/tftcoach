@@ -1,8 +1,8 @@
 {
- "version": "2026.12.07.7",
- "notes": "Vrais boards MetaTFT à chaque niveau, recettes en icônes à côté des objets.",
+ "version": "2026.12.07.8",
+ "notes": "Mon board : filtre par type, compo proche et augments conseillés. Vrais boards MetaTFT par niveau, recettes en icônes.",
  "files": {
-  "app/index.html": "0cc49336dc3df41b62e336b080d1e0db4e87457f0f98888397a08cf4a3c82f49",
+  "app/index.html": "48588d73b1483fdfeaf96ba95cf853ba4d6334150fd3062a1a14f6c650a79e75",
   "app/tftdata.json": "2bb58e8e0b0cb9221c4a56a1d08ede49eb6e01913907bd6c493c1c738c4fa108",
   "tftlive.py": "3370cadc2420eaac115b6191ca2697cfd68ccaa9e5bdc088051f5d3f272400fc",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
