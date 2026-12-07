@@ -1052,7 +1052,7 @@ renderPal();renderMB();
 let TD=null;const UIX={},IIX={};
 function fillTD(to,from){for(const k of ['A','TR','R','P','D']){const v=to[k];if((!v||!Object.keys(v).length)&&from&&from[k])to[k]=from[k]}}
 const nk=s=>norm(String(s).replace('&','et'));
-fetch('tftdata.json').then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.U)return;if(TD&&TD.U){fillTD(TD,d);try{afterTD()}catch(e){}return}TD=d;for(const [n,u] of Object.entries(d.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(d.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}try{renderMB()}catch(e){}try{afterTD()}catch(e){}}).catch(()=>{});
+fetch('tftdata.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(!d||!d.U)return;if(TD&&TD.U){fillTD(TD,d);try{afterTD()}catch(e){}return}TD=d;for(const [n,u] of Object.entries(d.U))UIX[nk(n)]=[n,u];for(const [n,i] of Object.entries(d.I)){IIX[nk(n)]=[n,i];if(i.en&&!IIX[nk(i.en)])IIX[nk(i.en)]=[n,i]}try{renderMB()}catch(e){}try{afterTD()}catch(e){}}).catch(()=>{});
 const hl=s=>esc(s||'').replace(/(?<![#\d])(\d+(?:,\d+)?(?:\/\d+(?:,\d+)?)*(?:\s?%)?)/g,'<span class="v">$1</span>');
 function recipeOf(fr){const en=EN[fr]||fr;const r=REC.find(x=>x[2]===en||tr(x[2])===fr);return r?tr(r[0])+' + '+tr(r[1]):''}
 function tipUnit(name){const hit=UIX[nk(name)];if(!hit)return '';const [n,u]=hit;

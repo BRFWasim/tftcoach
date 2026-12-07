@@ -572,6 +572,19 @@ def do_update():
 
 
 # ================================================================ fenetres (.exe)
+def clear_web_cache(storage):
+    """Vide le cache des pages (pas tes donnees) : l'appli relit toujours la derniere version des fichiers."""
+    import shutil
+    for root, dirs, _files in os.walk(storage):
+        for d in list(dirs):
+            if d in ("Cache", "Code Cache", "GPUCache", "Service Worker", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache"):
+                try:
+                    shutil.rmtree(os.path.join(root, d), ignore_errors=True)
+                except Exception:
+                    pass
+                dirs.remove(d)
+
+
 def run(webview, index_path):
     """Lance l'appli : fenetre principale + overlay en jeu (Ctrl+Maj+O)."""
     import threading
@@ -686,6 +699,7 @@ def run(webview, index_path):
 
     storage = os.path.join(CACHE_DIR, "webview")
     os.makedirs(storage, exist_ok=True)
+    clear_web_cache(storage)
     webview.create_window("TFT Coach", url=index_path, js_api=Api(), width=1440, height=920,
                           min_size=(1000, 680), background_color="#12141c")
     if os.name == "nt":

@@ -1,10 +1,10 @@
 {
- "version": "2026.12.07.95",
- "notes": "Augments aux couleurs de leur rareté (argent, or, prismatique). Overlay transparent, filtre par type, augments conseillés pour ton board.",
+ "version": "2026.12.07.96",
+ "notes": "Correction : l'appli recharge toujours la dernière version de la page (plus d'ancienne copie en cache).",
  "files": {
-  "app/index.html": "3a88a3b0fce8979ba5d66b5b22003a740e6854e43b4130c0b49a877e36b59a76",
+  "app/index.html": "fea526dbddffea2a8430764abd21fc868e772fee2b2c350c978ba376d63d4fb3",
   "app/tftdata.json": "2bb58e8e0b0cb9221c4a56a1d08ede49eb6e01913907bd6c493c1c738c4fa108",
-  "tftlive.py": "3ba762f2c1eb6042fb971f3723735fae7c556a5166f0964e427d9d6483b54042",
+  "tftlive.py": "4b9c9c94b2f1529b80ce126c596a68eb3f369856e6a707dc9e1c982f843389c1",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
  }
 }
