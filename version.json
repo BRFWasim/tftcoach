@@ -1,10 +1,10 @@
 {
- "version": "2026.12.07.9",
- "notes": "Overlay : bouton mode transparent (on/off) et réglage. Mon board : filtre par type et augments conseillés.",
+ "version": "2026.12.07.95",
+ "notes": "Augments aux couleurs de leur rareté (argent, or, prismatique). Overlay transparent, filtre par type, augments conseillés pour ton board.",
  "files": {
-  "app/index.html": "c2cefb8d9bb7f067806ff162cc833a3220f095ce320170525a5f4bb3a3a98362",
+  "app/index.html": "3a88a3b0fce8979ba5d66b5b22003a740e6854e43b4130c0b49a877e36b59a76",
   "app/tftdata.json": "2bb58e8e0b0cb9221c4a56a1d08ede49eb6e01913907bd6c493c1c738c4fa108",
-  "tftlive.py": "3370cadc2420eaac115b6191ca2697cfd68ccaa9e5bdc088051f5d3f272400fc",
+  "tftlive.py": "3ba762f2c1eb6042fb971f3723735fae7c556a5166f0964e427d9d6483b54042",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
  }
 }

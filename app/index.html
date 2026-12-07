@@ -1151,14 +1151,14 @@ function trendHTML(c){const t=trendOf(c);if(!t)return '';let h='';
 const RAR={1:'Argent',2:'Or',3:'Prismatique'};
 let AGR=0,AGC='';const AGX={};
 function agIndex(){for(const k in AGX)delete AGX[k];(TD&&TD.A||[]).forEach(a=>AGX[nk(a[0])]=a)}
-function agIcon(a,cls){return a[5]?`<img class="${cls||'agi'}" src="https://cdn.metatft.com/cdn-cgi/image/width=48,height=48,format=auto/https://cdn.metatft.com/file/metatft/augments/${encodeURIComponent(a[5])}.png" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'agb r${a[1]}'}))">`:`<span class="agb r${a[1]}"></span>`}
+function agIcon(a,cls){return a[5]?`<img class="${cls||'agi'} ar${a[1]}" src="https://cdn.metatft.com/cdn-cgi/image/width=48,height=48,format=auto/https://cdn.metatft.com/file/metatft/augments/${encodeURIComponent(a[5])}.png" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'agb r${a[1]}'}))">`:`<span class="agb r${a[1]}"></span>`}
 function compTraits(c){const cnt={};if(!TD)return cnt;for(const u of c.units){const h=UIX[nk(u)];if(h)(h[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1)}
   const out={};for(const [t,n] of Object.entries(cnt)){const T=TD.T[t];if(!T||T.ty==='unique')continue;const bp=T.b.map(b=>b[0]).filter(x=>x>0).sort((a,b)=>a-b);if(bp.length&&n>=bp[0])out[t]=n}return out}
 function augsFor(c,max){if(!TD||!TD.A)return[];const trs=compTraits(c),ord='SABCD',w=a=>Math.max(0,...a[4].map(t=>trs[t]||0));
   const fit=TD.A.filter(a=>a[4].some(t=>trs[t])&&'SAB'.includes(a[2])).sort((x,y)=>ord.indexOf(x[2])-ord.indexOf(y[2])||w(y)-w(x));
   const gen=TD.A.filter(a=>!a[4].length&&a[2]==='S'&&(a[6]||[]).includes('combat'));
   return [...fit.slice(0,Math.max(2,max-2)),...gen].slice(0,max)}
-function agCard(a,hit){return `<div class="ag r${a[1]}${hit?' hit':''}" data-ag="${esc(a[0])}">${agIcon(a)}<span><b>${esc(a[0])}</b><small>${RAR[a[1]]}${a[4].length?' · '+esc(a[4].join(', ')):''}</small></span></div>`}
+function agCard(a,hit){return `<div class="ag r${a[1]}${hit?' hit':''}" data-ag="${esc(a[0])}">${agIcon(a)}<span><b>${esc(a[0])}</b><small><em class="rt r${a[1]}">${RAR[a[1]]}</em>${a[4].length?' · '+esc(a[4].join(', ')):''}</small></span></div>`}
 function tipAug(n){const a=AGX[nk(n)];if(!a)return '';return `<div class="th">${agIcon(a,'tipi')}<div><h4>${esc(a[0])}</h4><div class="sub">${RAR[a[1]]} · tier ${a[2]}${a[4].length?' · '+esc(a[4].join(', ')):''}</div></div></div><p>${hl(a[3]).replace(/\n/g,'<br>')}</p>`}
 function renderAug(){const box=$('#agList'),s=$('#agComp');
   if(s.options.length!==COMPS.length+1)s.innerHTML='<option value="">Pour toutes les compos</option>'+COMPS.map(c=>`<option>${esc(c.name)}</option>`).join('');
@@ -1508,6 +1508,22 @@ footer{color:#6f7589!important}
 .sugg button:hover{border-color:#4a5276}
 .sugg .ii{width:24px;height:24px;margin:0}
 #stageSeg button small{font-size:11px}
+/* couleurs de rareté des augments : argent, or, prismatique (arc-en-ciel) */
+:root{--ag1:linear-gradient(135deg,#eef2f7,#9aa3b2 55%,#d9dee7);--ag2:linear-gradient(135deg,#ffe8a3,#d9a522 55%,#fff0b8);--ag3:linear-gradient(135deg,#ff6fae,#ffb35c 20%,#f6ee6b 40%,#6ef0b0 60%,#5fb8ff 80%,#b57bff)}
+.ag,.agc{position:relative;border-left-color:transparent!important}
+.ag::before,.agc::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:4px;border-radius:8px 0 0 8px;background:var(--ag1)}
+.ag.r2::before,.agc.r2::before{background:var(--ag2)}.ag.r3::before,.agc.r3::before{background:var(--ag3)}
+.agb.r1{background:var(--ag1)!important}.agb.r2{background:var(--ag2)!important}.agb.r3{background:var(--ag3)!important}
+img.ar1,img.ar2,img.ar3{padding:2px;box-sizing:border-box}
+img.ar1{background:var(--ag1)}img.ar2{background:var(--ag2)}img.ar3{background:var(--ag3)}
+.rt{font-style:normal;font-weight:600}
+.rt.r1{color:#cfd5de}.rt.r2{color:#f3c34f}
+.rt.r3{background:var(--ag3);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ag.r3{background:linear-gradient(90deg,rgba(181,123,255,.10),rgba(95,184,255,.06) 40%,transparent 70%),var(--card)!important}
+.ag.r2{background:linear-gradient(90deg,rgba(243,195,79,.10),transparent 60%),var(--card)!important}
+.ag.r1{background:linear-gradient(90deg,rgba(207,213,222,.07),transparent 60%),var(--card)!important}
+.ag.hit{box-shadow:inset 0 0 0 1px #2b5a47!important}
+
 /* ajouts : augments, paramètres, overlay */
 .ovb{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid #4a5276;background:#2a2f45;color:#fff;font-weight:600}
 .agq{flex:1 1 220px;min-height:44px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:#161925;color:#fff;font-size:15px}

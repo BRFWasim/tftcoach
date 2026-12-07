@@ -529,7 +529,12 @@ def check_update():
     except Exception:
         return {"local": loc, "available": False, "error": "Impossible de joindre GitHub (pas d'internet ?)."}
     rv = str(rem.get("version", "0"))
-    return {"local": loc, "remote": rv, "available": rv > loc, "notes": rem.get("notes", "")}
+    return {"local": loc, "remote": rv, "available": _vkey(rv) > _vkey(loc), "notes": rem.get("notes", "")}
+
+
+def _vkey(v):
+    # compare 2026.12.07.10 > 2026.12.07.9 (nombres, pas texte)
+    return [int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", str(v))]
 
 
 def do_update():
