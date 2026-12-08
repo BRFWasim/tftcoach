@@ -23,6 +23,7 @@ button{cursor:pointer}
 </style>
 </head>
 <body>
+<div id="splash" role="status" aria-live="polite"><div class="spb"><div class="spt">TFT <em>Coach</em></div><div class="spbar"><i id="spFill"></i></div><div class="spm" id="spMsg">Chargement…</div></div></div>
 <style>
 .top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;padding:24px max(4vw,16px) 16px;border-bottom:1px solid var(--line);position:relative}
 .top::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;background:linear-gradient(90deg,var(--cy),var(--vi) 50%,var(--acc));box-shadow:0 0 14px rgba(0,234,255,.5)}
@@ -43,21 +44,27 @@ button{cursor:pointer}
     <h1>TFT <em>Coach</em></h1>
     <div class="meta" id="meta">Set 19 · Prismatic Tour · chargement…</div>
   </div>
-  <div class="tabs" role="tablist">
+  <button id="navT" class="navt" aria-expanded="false" aria-controls="navTabs">☰ <span id="navCur">Menu</span></button>
+  <div class="tabs" role="tablist" id="navTabs">
+    <div class="navg">Jouer</div>
     <button role="tab" data-t="pivot" aria-selected="true">Quelle compo ?</button>
     <button role="tab" data-t="tier" aria-selected="false">Tier list</button>
-    <button role="tab" data-t="build" aria-selected="false">Mon board</button>
-    <button role="tab" data-t="duo" aria-selected="false">Double Up</button>
-    <button role="tab" data-t="items" aria-selected="false">Objets</button>
-    <button role="tab" data-t="eco" aria-selected="false">Éco</button>
-    <button role="tab" data-t="log" aria-selected="false">Mes parties</button>
     <button role="tab" data-t="labo" aria-selected="false">Compos maison</button>
+    <button role="tab" data-t="build" aria-selected="false">Mon board</button>
+    <div class="navg">Apprendre</div>
+    <button role="tab" data-t="items" aria-selected="false">Objets</button>
     <button role="tab" data-t="aug" aria-selected="false">Augments</button>
+    <button role="tab" data-t="eco" aria-selected="false">Éco</button>
     <button role="tab" data-t="tips" aria-selected="false">Conseils</button>
+    <button role="tab" data-t="duo" aria-selected="false">Double Up</button>
+    <div class="navg">Moi</div>
+    <button role="tab" data-t="log" aria-selected="false">Mes parties</button>
     <button role="tab" data-t="set" aria-selected="false">Paramètres</button>
+    <div class="navx">
     <button id="inst" hidden>Installer sur PC</button>
     <button id="ovBtn" class="ovb" title="Overlay en jeu (Ctrl+Maj+O)">Overlay</button>
     <button id="updBtn" class="updb" hidden>Mise à jour dispo</button>
+    </div>
   </div>
 </header>
 
@@ -1359,7 +1366,7 @@ renderOvl=function(){if(!OVMODE)return;const o=ovState();ovLast=JSON.stringify(o
   <div class="seg" id="ovSt">${LVS?LVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===LV}" title="Niveau ${L.l}">${L.l}<small>${esc(L.t||'')}</small></button>`).join(''):P.map((p,i)=>`<button data-st="${i}" aria-pressed="${i===st}">${p.t}<small>${esc(p.s.replace(' (reroll)',''))}</small></button>`).join('')}</div>
   <div class="board ovbd">${b}</div>
   ${mini?'':`
-  ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${D&&lvTimeline(D)?`<li><b>${esc(lvTimeline(D))}</b></li>`:''}${LV&&LV.early&&LV.w?`<li>Ce board gagne ${Math.round(LV.w*100)} % de ses rounds.</li>`:''}${stagePlanTips(c,LV?(LV.l<=5?0:LV.l<=7?1:2):st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
+  ${ovSec(o,'plan','Plan du stage',`<ul class="ovl-l">${D&&lvTimeline(D)?`<li><b>${esc(lvTimeline(D))}</b></li>`:''}${LV&&LV.early&&LV.w?`<li>Ce board gagne ${Math.round(LV.w*100)} % de ses rounds.</li>`:''}${LV&&LV.sw&&LV.sw.length?`<li>Gardé pour ne pas le revendre : ${esc(LV.sw.map(x=>x[1]+' (à la place de '+x[0]+')').join(', '))}.</li>`:''}${LV&&LV.bench&&LV.bench.length?`<li><b>Ne vends pas</b>, garde sur le banc : ${esc(LV.bench.map(x=>x[0]+' (revient au niv. '+x[1]+')').join(', '))}.</li>`:''}${stagePlanTips(c,LV?(LV.l<=5?0:LV.l<=7?1:2):st).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`)}
   ${unlockInfo(c).length?ovSec(o,'unl','Déblocages'+(unlockInfo(c).some(r=>!r.ok)?' ⚠':''),unlockHTML(c,true)):''}
   ${ovSec(o,'items','Objets',`${holdersHTML}<div class="lbl">Il me manque…</div><div class="cmiss sm">${missHTML(miss,true)}</div>${miss.size&&blocked.length?`<div class="lbl">À la place sur ${esc(c.carry)}</div><div class="units">${alts.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)}${esc(i)}</span>`).join('')||'<span class="tag">Garde tes composants.</span>'}</div>`:''}`)}
   ${ovSec(o,'eco','Éco rapide',`<div class="ovg"><button data-g="-10">−10</button><button data-g="-1">−1</button><output>${g} PO</output><button data-g="1">+1</button><button data-g="10">+10</button></div><p class="ovl-p">Intérêts : <b>+${inter} PO</b> · dépensable sans perdre d'intérêts : <b>${spend} PO</b>${g<50?` · encore ${50-g} PO pour le max`:''}</p>`)}
@@ -1416,7 +1423,12 @@ function detLevels(c,d){const L=[];const fix=u=>tr(u);
   for(const l of Object.keys(d.e).map(Number).sort((a,b)=>a-b))if(l>=4&&l<=7){const all=[...new Set(d.e[l][0].map(fix))],cap=l<=5?3:l===6?4:5,ok=all.filter(u=>(COST[u]||1)<=cap);L.push({l,u:ok,rm:all.filter(u=>!ok.includes(u)),w:d.e[l][1],early:true})}
   for(const l of Object.keys(d.f).map(Number).filter(l=>l>=8&&l<=10).sort((a,b)=>a-b))L.push({l,u:[...new Set(d.f[l].map(fix))],early:false});
   if(!L.some(x=>!x.early))L.push({l:8,u:c.units.slice(),early:false});
-  return L.map(x=>({...x,t:d.lv[x.l]||(x.l<=4?'2-1':'')}))}
+  smoothLv(L);return L.map(x=>({...x,t:nlv(d)[x.l]||(x.l<=4?'2-1':'')}))}
+function smoothLv(L){for(let i=1;i<L.length-1;i++){const cur=L[i];
+  const want=[...new Set(L.slice(0,i).flatMap(x=>x.u))].filter(u=>!cur.u.includes(u)&&L.slice(i+1).some(x=>x.u.includes(u))&&(COST[u]||9)<=(cur.l<=5?3:cur.l===6?4:5));
+  for(const u of want){const later=new Set(L.slice(i+1).flatMap(x=>x.u));
+    const drop=cur.u.filter(x=>!later.has(x)).sort((a,b)=>(COST[a]||0)-(COST[b]||0))[0];
+    if(!drop){const k=L.findIndex((x,j)=>j>i&&x.u.includes(u));(cur.bench=cur.bench||[]).push([u,L[k].l]);continue}cur.u=cur.u.map(x=>x===drop?u:x);(cur.sw=cur.sw||[]).push([drop,u])}}}
 function defLevel(L,c){const m=c&&/Reroll niv\. (\d)/.exec(c.style);if(m){const x=L.find(y=>y.l===+m[1]);if(x)return x}return L.find(x=>x.l===8)||L.filter(x=>!x.early).pop()||L[L.length-1]}
 function bkey(c,L){return 'tftBoard:'+c.name+(L?':L'+L.l:'')}
 function levelPos(c,d,units){const pos={},used=new Set(),pd={};for(const k in d.p)pd[nk(k)]=d.p[k];
@@ -1431,10 +1443,17 @@ function boardPos(c,d,L){let p=null;try{p=JSON.parse(localStorage.getItem(bkey(c
   for(const u of L.u)if(out[u]==null){let i=base[u];if(used.has(i))i=[...Array(28).keys()].find(x=>!used.has(x));out[u]=i;used.add(i)}return out}
 function curKey(){return BDET&&BLV?bkey(BC,BLV):'tftBoard:'+BC.name}
 function curKeep(){return BDET&&BLV?BLV.u:stageUnits(BC,stagePlan(BC)[STAGE].k,STAGE)}
-function lvTimeline(d){const t=[5,6,7,8,9].filter(l=>d.lv[l]).map(l=>`niv. ${l} en ${d.lv[l]}`);return t.length?'Montée : '+t.join(' · '):''}
+const LVCAND={5:['2-1','2-5','3-1'],6:['3-1','3-2','3-5','4-1'],7:['4-1','4-5','5-1'],8:['4-2','4-5','5-1','5-5'],9:['5-1','5-5','6-1'],10:['6-1','6-5','7-1']};
+const _NLV=new WeakMap(),stI=x=>{const m=/^(\d)-(\d)$/.exec(x||'');return m?+m[1]*10+ +m[2]:null};
+function nlv(d){if(_NLV.has(d))return _NLV.get(d);const out={};let prev=0;
+  for(const l of [5,6,7,8,9,10]){const r=stI(d.lv&&d.lv[l]);if(r==null)continue;const C=LVCAND[l].map(stI);
+    let best=C.reduce((a,b)=>Math.abs(b-r)<Math.abs(a-r)?b:a);if(best<=prev)best=C.find(x=>x>prev)||best;
+    out[l]=Math.floor(best/10)+'-'+best%10;prev=best}
+  _NLV.set(d,out);return out}
+function lvTimeline(d){const V=nlv(d);const t=[5,6,7,8,9].filter(l=>V[l]).map(l=>`niv. ${l} en ${V[l]}`);return t.length?'Montée : '+t.join(' · '):''}
 function renderLvSeg(){$('#stageSeg').innerHTML=BLVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===BLV}">Niv. ${L.l}${L.t?` <small style="opacity:.7">${esc(L.t)}</small>`:''}</button>`).join('');
   const sub=stageHolder(BC,new Set(BLV.u),BPOS);
-  $('#stageHint').textContent=(BLV.early?`Board le plus joué au niveau ${BLV.l} pour cette compo (MetaTFT)${BLV.w?` · ${Math.round(BLV.w*100)} % de rounds gagnés`:''}.`+(sub?` Ta carry ${BC.carry} n'est pas encore là : construis ses objets sur ${sub}.`:'')+(BLV.rm&&BLV.rm.length?` Retiré car impossible à ce niveau : ${BLV.rm.join(', ')}.`:''):`Board final le plus joué au niveau ${BLV.l} (MetaTFT).`)+(lvTimeline(BDET)?' '+lvTimeline(BDET)+'.':'')}
+  $('#stageHint').textContent=(BLV.early?`Board le plus joué au niveau ${BLV.l} pour cette compo (MetaTFT)${BLV.w?` · ${Math.round(BLV.w*100)} % de rounds gagnés`:''}.`+(sub?` Ta carry ${BC.carry} n'est pas encore là : construis ses objets sur ${sub}.`:'')+(BLV.rm&&BLV.rm.length?` Retiré car impossible à ce niveau : ${BLV.rm.join(', ')}.`:'')+(BLV.sw&&BLV.sw.length?` Gardé pour ne pas le revendre : ${BLV.sw.map(x=>x[1]+' (à la place de '+x[0]+')').join(', ')}.`:'')+(BLV.bench&&BLV.bench.length?` Garde sur le banc, ne vends pas : ${BLV.bench.map(x=>x[0]+' (revient au niv. '+x[1]+')').join(', ')}.`:''):`Board final le plus joué au niveau ${BLV.l} (MetaTFT).`+(BLV.bench&&BLV.bench.length?` Garde sur le banc, ne vends pas : ${BLV.bench.map(x=>x[0]+' (revient au niv. '+x[1]+')').join(', ')}.`:''))+(lvTimeline(BDET)?' '+lvTimeline(BDET)+'.':'')}
 function setLevel(l){const L=BLVS.find(x=>x.l===l);if(!L)return;BLV=L;BPOS=boardPos(BC,BDET,BLV);BSEL=null;renderLvSeg();drawBoard();try{renderBoardExtras()}catch(e){}}
 $('#stageSeg').addEventListener('click',e=>{const b=e.target.closest('[data-bl]');if(b&&BDET)setLevel(+b.dataset.bl)});
 const _openBoard2=openBoard;openBoard=function(n){_openBoard2(n);if(!BC)return;BDET=detOf(BC);
@@ -1582,14 +1601,22 @@ function unlockInfo(c){if(!TD||!TD.U)return[];const out=[];const inC=new Set(c.u
       else if(/activ/i.test(txt)){const t=tr_[0],bp=(TD.T[t].b||[]).map(b=>b[0]).filter(x=>x>0).sort((a,b)=>a-b)[0]||1;have=others.filter(x=>{const J=uInfo(x);return J&&(J.t||[]).includes(t)}).length;need=bp}
       else{have=members.length;need=1}
       if(have<need){res.ok=false;const miss=need-have;
-        const pool=[...new Set(tr_.flatMap(unitsOfTrait))].filter(x=>!inC.has(nk(x))&&nk(x)!==nk(u)).sort((a,b)=>(COST[a]||9)-(COST[b]||9)||(!!(uInfo(a)||{}).ul)-(!!(uInfo(b)||{}).ul));
-        res.sugg=pool.slice(0,3);res.why=`Il manque ${miss} ${/niveaux/.test((m||[])[2]||'')?"niveau(x) d'étoiles":'champion'+(miss>1?'s':'')} ${tr_.join(' ou ')} dans la compo.`}}
+        const pool=[...new Set(tr_.flatMap(unitsOfTrait))].filter(x=>!inC.has(nk(x))&&nk(x)!==nk(u)).sort((a,b)=>(!!(uInfo(a)||{}).ul)-(!!(uInfo(b)||{}).ul)||(COST[a]||9)-(COST[b]||9));
+        res.sugg=pool.slice(0,Math.max(1,Math.min(4,miss)));res.have=have;res.need=need;res.miss=miss;res.mem=members;res.trs=tr_;res.stars=/niveaux/.test((m||[])[2]||'');res.why=`Il manque ${miss} ${/niveaux/.test((m||[])[2]||'')?"niveau(x) d'étoiles":'champion'+(miss>1?'s':'')} ${tr_.join(' ou ')} dans la compo.`}}
     out.push(res)}
   return out}
+function unlockGuide(r,c){const chip=x=>`<span class="chip uc k${COST[x]||0}" data-u="${esc(x)}">${av(x)}${esc(x)} <i class="cst">${COST[x]||'?'} PO</i></span>`;
+  const lvl=(COST[r.u]||1)>=4?'niv. 7 (vers 4-1)':(COST[r.u]||1)===3?'niv. 6 (vers 3-2)':'niv. 5 (vers 2-5)';
+  const tmp=r.sugg.slice(0,r.stars?Math.min(3,r.miss):r.miss);
+  return `<div class="ung"><div class="ungh">Comment débloquer ${esc(r.u)}</div>
+  <div class="ungc">Il faut <b>${r.need}${r.stars?" niveaux d'étoiles":''}</b> ${esc(r.trs.join(' ou '))}${r.stars?'':' différents'} sur le board. La compo en a déjà <b>${r.have}</b>${r.mem.length?` (${esc(r.mem.join(', '))})`:''}. Il en manque <b>${r.miss}</b>.</div>
+  <ol class="ungs"><li>Vers le ${lvl}, pose aussi sur le board : ${tmp.map(chip).join(' ')||'<span class="tag">un perso '+esc(r.trs[0]||'')+' pas cher</span>'}${r.stars?' et monte leurs étoiles':''}.</li>
+  <li>${/lancent|compétences|fois|secondes/i.test(r.ul)?'Garde-les le temps que la condition se remplisse pendant les combats.':'Dès que le message de déblocage apparaît, '+esc(r.u)+' arrive dans ton shop.'}</li>
+  <li>Achète ${esc(r.u)}, puis vends ${tmp.length>1?'ces persos':'ce perso'} et reprends la compo normale.</li></ol></div>`}
 function unlockBadge(c){try{const L=unlockInfo(c).filter(r=>!r.ok);return L.length?` <span class="tnd unl" title="${esc(L.map(r=>r.u+' : '+r.why).join(' · '))}">⚠ ${L.length} déblocage${L.length>1?'s':''}</span>`:''}catch(e){return ''}}
 function unlockHTML(c,compact){const L=unlockInfo(c);if(!L.length)return '';
   return `<div class="unl">${compact?'':'<div class="lbl">Déblocages</div>'}${L.map(r=>`<div class="unr ${r.ok?'ok':'warn'}"><img src="${pic(r.u)}" alt="" data-u="${esc(r.u)}" onerror="this.remove()"><div><b>${esc(r.u)}</b> <small>${esc(r.ul)}</small>
-    <div class="unn">${r.ok?'✓ Faisable avec les unités de la compo.':`⚠ ${esc(r.why)}${r.needU.length||r.sugg.length?` Ajoute le temps de le débloquer : ${[...r.needU,...r.sugg].slice(0,3).map(x=>`<span class="chip uc k${COST[x]||0}" data-u="${esc(x)}">${av(x)}${esc(x)} <i class="cst">${COST[x]||'?'} PO</i></span>`).join(' ')}${(()=>{const f=[...r.needU,...r.sugg][0],J=f&&uInfo(f);return J&&J.ul?` <small class="unsub">${esc(f)} se débloque aussi : ${esc(J.ul)}</small>`:''})()}`:''}`}</div></div></div>`).join('')}</div>`}
+    <div class="unn">${r.ok?'✓ Faisable avec les unités de la compo.':r.need?unlockGuide(r,c):`⚠ ${esc(r.why)}${r.needU.length||r.sugg.length?` Ajoute le temps de le débloquer : ${[...r.needU,...r.sugg].slice(0,3).map(x=>`<span class="chip uc k${COST[x]||0}" data-u="${esc(x)}">${av(x)}${esc(x)} <i class="cst">${COST[x]||'?'} PO</i></span>`).join(' ')}${(()=>{const f=[...r.needU,...r.sugg][0],J=f&&uInfo(f);return J&&J.ul?` <small class="unsub">${esc(f)} se débloque aussi : ${esc(J.ul)}</small>`:''})()}`:''}`}</div></div></div>`).join('')}</div>`}
 window.__tft={get comps(){return COMPS},unlockInfo:c=>unlockInfo(c),openBoard:n=>openBoard(n)};
 const _rbe=renderBoardExtras;renderBoardExtras=function(){_rbe();const box=$('#bUnl');if(box&&BC)box.innerHTML=unlockHTML(BC)};
 // ================= Compos maison (labo) : compos calculées à partir des types, sans stats =================
@@ -1742,6 +1769,89 @@ $('#pgaGo').addEventListener('click',async()=>{const st=$('#pgaState');
 try{renderPGA()}catch(e){}
 window.__tfq={get MB(){return MB},get QRES(){return QRES}};
 
+// ================= Overlay : onglet « Maison » (compos calculées) =================
+const _renderOvlMeta=renderOvl;
+function ovTabs(o){return `<div class="seg ovtabs" id="ovTabs"><button data-otab="meta" aria-pressed="${o.tab!=='labo'}">Méta</button><button data-otab="labo" aria-pressed="${o.tab==='labo'}">Maison</button></div>`}
+function ovLabo(o){const c=LABO.comps.find(x=>x.id===o.lc)||LABO.comps[0];const lvls=Object.keys(c.lv).map(Number);const L=lvls.includes(+o.ll)?+o.ll:8;const units=c.lv[L],P=laboPos(c,units),H=laboItems(c,units),at={};for(const u of units)at[P[u]]=u;
+  let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
+    if(u){const s=laboStars(c,u,L);b+=`<div class="hex u${s===3?' g3':''}${u===c.carry?' cyh':''}" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span>${H[u]?`<span class="it">${H[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
+  const mini=!!o.mini,g=Math.max(0,Math.min(200,+o.g||0)),lv=o.lv||Math.min(10,Math.max(4,L)),ck=Math.min(5,COST[c.carry]||4),inter=Math.min(5,Math.floor(g/10)),spend=g>=50?g-50:g-inter*10;
+  const holdTxt=Object.entries(c.hold||{}).map(([k,hs])=>[k,[].concat(hs).find(x=>units.includes(x))]).filter(([k,h])=>h&&!units.includes(k)).map(([k,h])=>`${h} porte les objets de ${k} en attendant.`);
+  const nxt=lvls.find(x=>x>L);
+  const add=nxt?c.lv[nxt].filter(u=>!units.includes(u)):[],out=nxt?units.filter(u=>!c.lv[nxt].includes(u)):[];
+  const items=Object.entries(c.items).map(([u,it])=>`<div class="hrow"><img src="${pic(u)}" alt="" data-u="${esc(u)}" onerror="this.remove()"><span>${esc(u)}</span><div>${it.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)||''}${esc(i)}${rcpIcons(i)}</span>`).join('')}</div></div>`).join('');
+  return `<div class="ovh"><select id="ovLc" aria-label="Compo maison suivie">${LABO.comps.map(x=>`<option value="${x.id}"${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="x2 ovm ovtr${o.tr?' on':''}" id="ovTr" aria-pressed="${!!o.tr}" title="Mode transparent : ${o.tr?'activé':'désactivé'}" aria-label="Mode transparent">◐</button><button class="x2 ovm" id="ovMini" title="${mini?'Mode complet':'Mode mini'}" aria-label="${mini?'Mode complet':'Mode mini'}">${mini?'▢':'–'}</button>${IS_EXE()?'':'<button class="x2" id="ovX" aria-label="Quitter le mode overlay">×</button>'}</div>
+  ${ovTabs(o)}
+  ${o.tr?`<div class="ovop"><span>Transparence</span><input type="range" id="ovOp" min="35" max="95" value="${o.op||65}" aria-label="Opacité de l'overlay"><b>${o.op||65} %</b></div>`:''}
+  <div class="seg" id="ovSt">${lvls.map(l=>`<button data-oll="${l}" aria-pressed="${l===L}" title="Niveau ${l}">${l}<small>${LTIME[l]||''}</small></button>`).join('')}</div>
+  <div class="trbs ovtrb">${laboTraits(units,c,L)}</div>
+  <div class="board ovbd">${b}</div>
+  ${mini?'':`
+  ${ovSec(o,'plan','Plan du niveau',`<ul class="ovl-l"><li><b>Niv. ${L} vers ${LTIME[L]||'?'}</b>${nxt?` · niv. ${nxt} vers ${LTIME[nxt]||'?'}`:''}</li>${holdTxt.map(t=>`<li>${esc(t)}</li>`).join('')}${nxt&&add.length?`<li>Au niv. ${nxt} : ajoute <b>${esc(add.join(', '))}</b>${out.length?`, enlève ${esc(out.join(', '))}`:''}.</li>`:''}<li>${esc(c.idea)}</li></ul>`)}
+  ${ovSec(o,'items','Objets',items+(holdTxt.length?`<p class="ovl-p">${esc(holdTxt.join(' '))}</p>`:''))}
+  ${ovSec(o,'unl','À savoir',`<ul class="ovl-l">${c.notes.map(n=>`<li>${esc(n)}</li>`).join('')}<li class="warn">⚠ ${esc(c.risk)}</li></ul>`)}
+  ${ovSec(o,'eco','Éco rapide',`<div class="ovg"><button data-g="-10">−10</button><button data-g="-1">−1</button><output>${g} PO</output><button data-g="1">+1</button><button data-g="10">+10</button></div><p class="ovl-p">Intérêts : <b>+${inter} PO</b> · dépensable sans perdre d'intérêts : <b>${spend} PO</b>${g<50?` · encore ${50-g} PO pour le max`:''}</p>`)}
+  ${ovSec(o,'odds','Taux du shop',`<div class="ovlv">${[4,5,6,7,8,9,10].map(n=>`<button data-lv="${n}" aria-pressed="${n===lv}">${n}</button>`).join('')}</div><div class="odds">${ODDS[lv].map((p,k)=>`<div class="${k+1===ck?'me':''}"><span>${k+1} coût${k?'s':''}</span><i style="--w:${p}%"></i><b>${p} %</b></div>`).join('')}</div><p class="ovl-p">Ta carry ${esc(c.carry)} coûte ${COST[c.carry]||'?'} PO.</p>`)}
+  <p class="note">Compo maison calculée, pas encore testée en partie.${IS_EXE()?' Ctrl + Maj + O pour cacher ou afficher.':''}</p>`}`}
+renderOvl=function(){if(!OVMODE)return;const o=ovState();
+  if(o.tab==='labo'){ovLast=JSON.stringify(o);OVL.innerHTML=ovLabo(o);if(!IS_EXE())OVL.style.opacity=String(ovOpacity(o));return}
+  _renderOvlMeta();const h=OVL.querySelector('.ovh');if(h&&!OVL.querySelector('#ovTabs'))h.insertAdjacentHTML('afterend',ovTabs(o))};
+OVL.addEventListener('click',e=>{const t=e.target,o=ovState();
+  const tb=t.closest('[data-otab]');if(tb){setOv({...o,tab:tb.dataset.otab,lv:0});return}
+  const ll=t.closest('[data-oll]');if(ll){setOv({...o,ll:+ll.dataset.oll,lv:0})}});
+OVL.addEventListener('change',e=>{if(e.target.id==='ovLc'){const o=ovState();setOv({...o,lc:e.target.value,ll:8,lv:0})}});
+
+// ================= Overlay : or à avoir à chaque moment (bouton PO) =================
+function goldRows(style){const m=/Reroll niv\. (\d)/.exec(style||'');const start=[['2-1',4,'0-10 PO','Joue les unités fortes, pas encore d\'éco.'],['2-5',5,'10-20 PO','Garde au moins 10 PO.']];
+  if(!m)return start.concat([['3-2',6,'30 PO','Après le niveau, il doit te rester 30 PO.'],['3-5',0,'40-50 PO','Approche les 50 PO.'],['4-1',7,'50 PO','Garde 50 PO. Roll seulement si tu as moins de 40 PV.'],['4-2',8,'Roll jusqu\'à 10 PO','Monte niv. 8 puis roll pour ta carry et tes 4 coûts.'],['5-1',9,'Remonte à 50 PO','Monte niv. 9 quand ton board est stable.']]);
+  const L=+m[1];
+  if(L<=5)return start.concat([['3-1',5,'50 PO et +','Roll seulement l\'or au-dessus de 50 PO jusqu\'aux 3★.'],['4-1',7,'50 PO','3★ trouvés : monte niv. 6 puis 7.'],['4-5',8,'Roll jusqu\'à 10 PO','Niv. 8 et roll pour les 4 coûts.']]);
+  if(L===6)return start.concat([['3-2',6,'50 PO et +','Roll seulement l\'or au-dessus de 50 PO jusqu\'aux 3★.'],['4-2',7,'50 PO','3★ trouvés : monte niv. 7.'],['5-1',8,'Roll jusqu\'à 10 PO','Niv. 8 et roll pour les 4 coûts.']]);
+  return start.concat([['3-2',6,'30 PO','Après le niveau, il doit te rester 30 PO.'],['4-1',7,'50 PO et +','Roll seulement l\'or au-dessus de 50 PO jusqu\'aux 3★.'],['5-1',8,'Roll jusqu\'à 10 PO','Niv. 8 et roll pour les 4 coûts.']])}
+function goldHTML(style,lvl){const R=goldRows(style);let cur=R.findIndex(r=>r[1]===lvl);if(cur<0)cur=R.findIndex(r=>r[1]>lvl)-1;
+  return `<div class="ovgold"><div class="ogh">Or à avoir</div>${R.map((r,i)=>`<div class="ogr${i===cur?' me':''}"><b>${r[0]}</b><span>${r[1]?'niv. '+r[1]:''}</span><em>${esc(r[2])}</em><small>${esc(r[3])}</small></div>`).join('')}<p class="ogn">Sous 40 PV : roll pour te stabiliser, oublie l'éco. +1 PO d'intérêt par tranche de 10 PO (max +5 à 50 PO).</p></div>`}
+function goldBtn(o){return `<button class="x2 ovm ovgb${o.gold?' on':''}" id="ovGold" aria-pressed="${!!o.gold}" title="Afficher l'or à avoir à chaque moment" aria-label="Or à avoir">PO</button>`}
+const _renderOvlG=renderOvl;renderOvl=function(){_renderOvlG();if(!OVMODE)return;const o=ovState();const h=OVL.querySelector('.ovh');if(!h)return;
+  const tb=h.querySelector('#ovTr');if(tb)tb.insertAdjacentHTML('beforebegin',goldBtn(o));if(!o.gold)return;
+  let style='',lvl=8;if(o.tab==='labo'){const c=LABO.comps.find(x=>x.id===o.lc)||LABO.comps[0];lvl=+o.ll||8}
+  else{const c=COMPS.find(x=>x.name===o.c)||[...COMPS].sort((a,b)=>a.avg-b.avg)[0];if(c){style=c.style;const D=detOf(c),LVS=D?detLevels(c,D):null,LV=LVS?(LVS.find(x=>x.l===o.bl)||defLevel(LVS,c)):null;lvl=LV?LV.l:[5,7,8][Math.min(2,Math.max(0,o.st??1))]}}
+  const sg=OVL.querySelector('#ovSt');(sg||h).insertAdjacentHTML('afterend',goldHTML(style,lvl))};
+OVL.addEventListener('click',e=>{if(!e.target.closest('#ovGold'))return;const o=ovState();setOv({...o,gold:!o.gold})});
+
+
+// ---------- menu latéral / mobile ----------
+(function(){const T=$('#navT'),H=document.querySelector('header.top'),cur=()=>{const b=document.querySelector('.tabs [role=tab][aria-selected=true]');$('#navCur').textContent=b?b.textContent:'Menu'};
+  T.addEventListener('click',()=>{const o=!H.classList.contains('open');H.classList.toggle('open',o);T.setAttribute('aria-expanded',o)});
+  $('#navTabs').addEventListener('click',e=>{if(e.target.closest('[role=tab],#ovBtn')){H.classList.remove('open');T.setAttribute('aria-expanded','false');setTimeout(cur,0)}});
+  new MutationObserver(cur).observe($('#navTabs'),{attributes:true,subtree:true,attributeFilter:['aria-selected']});cur()})();
+
+
+// ---------- écran de chargement + mise à jour automatique au lancement ----------
+(function(){const S=$('#splash');if(!S)return;let dataOk=false,updOk=false,busy=false,done=false;
+  const step=(pct,msg)=>{const f=$('#spFill'),m=$('#spMsg');if(f)f.style.width=pct+'%';if(msg&&m)m.textContent=msg};
+  const close=()=>{if(done||busy)return;done=true;step(100);setTimeout(()=>{S.classList.add('out');setTimeout(()=>S.remove(),400)},150)};
+  const tryClose=()=>{if(dataOk&&updOk)close()};
+  step(25,'Chargement des compos…');
+  const t=setInterval(()=>{if(TD&&TD.U){clearInterval(t);dataOk=true;step(updOk?90:60);tryClose()}},120);
+  setTimeout(()=>{busy=false;dataOk=true;updOk=true;close()},15000);
+  const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);
+  async function auto(){const api=window.pywebview.api;let w='main';try{w=await api.whoami()}catch(e){}
+    if(w==='overlay'){done=true;S.remove();return}
+    if(!api.check_update){updOk=true;tryClose();return}
+    step(70,'Recherche de mise à jour…');
+    let r=null;try{r=await withTimeout(api.check_update(),7000)}catch(e){}
+    if(r&&r.available){let last={};try{last=JSON.parse(localStorage.getItem('tftAutoUpd')||'{}')||{}}catch(e){}
+      if(last.v===r.remote&&Date.now()-(last.t||0)<10*60*1000){step(85,'Mise à jour déjà tentée, lancement…')}
+      else{busy=true;try{localStorage.setItem('tftAutoUpd',JSON.stringify({v:r.remote,t:Date.now()}))}catch(e){}
+        step(85,'Nouvelle version '+r.remote+' : installation…');
+        let u=null;try{u=await withTimeout(api.do_update(),60000)}catch(e){}
+        if(u&&u.ok){step(100,'Mise à jour installée. Redémarrage…');setTimeout(()=>{try{api.restart()}catch(e){}},900);return}
+        busy=false;step(90,'Mise à jour impossible pour l\'instant, lancement…')}}
+    else step(90,r&&!r.error?'Tu as la dernière version.':'Pas de connexion à GitHub, lancement…');
+    updOk=true;setTimeout(tryClose,r&&r.available?900:300)}
+  if(window.pywebview&&window.pywebview.api)auto();
+  else{let fired=false;window.addEventListener('pywebviewready',()=>{fired=true;auto()});setTimeout(()=>{if(!fired){updOk=true;tryClose()}},1500)}})();
+
 $('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
 
 }
@@ -1878,6 +1988,52 @@ body.ovl main{padding:0}
 #ovl .note{font-size:12px;margin:0}
 
 /* ajouts v2 */
+#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#11131c;transition:opacity .35s}
+#splash.out{opacity:0;pointer-events:none}body.ovl #splash{display:none}
+.spb{display:grid;gap:14px;justify-items:center;width:min(320px,80vw)}
+.spt{font:700 34px Rajdhani,sans-serif;color:#fff}.spt em{font-style:normal;color:var(--cy)}
+.spbar{width:100%;height:6px;border-radius:3px;background:#262b3d;overflow:hidden}.spbar i{display:block;height:100%;width:10%;background:var(--cy);border-radius:3px;transition:width .4s}
+.spm{font-size:14px;color:#aeb3c7;text-align:center;min-height:20px}
+
+.navg{display:none}.navt{display:none}
+@media (min-width:900px){
+ body{padding-left:224px}body.ovl{padding-left:0}
+ header.top{position:fixed;left:0;top:0;bottom:0;width:224px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:10px;padding:18px 12px;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto;z-index:40}
+ header.top h1{font-size:26px}header.top .meta{font-size:12px;line-height:1.4}
+ .tabs{flex-direction:column;flex-wrap:nowrap;gap:3px}
+ .tabs button[role=tab]{text-align:left;width:100%;min-height:40px;padding:0 12px;font-size:15px!important}
+ .tabs button[role=tab][aria-selected=true]{border-left:3px solid var(--cy)!important}
+ .navg{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:12px 4px 2px}
+ .navx{display:grid;gap:6px;margin-top:14px}.navx button{width:100%}
+ main{max-width:1500px}
+}
+@media (max-width:899px){
+ .navt{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:#22263a;color:#fff;font:600 16px Rajdhani,sans-serif}
+ .tabs{display:none;width:100%}header.top.open .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ header.top.open .navg{display:block;grid-column:1/-1;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-top:6px}
+ .navx{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+ .tabs button{width:100%}
+}
+
+.ung{margin-top:6px;padding:8px 10px;border-radius:8px;background:#2a2410;border:1px solid #c9a22766}
+.ungh{font:700 14px Rajdhani,sans-serif;color:#f3c34f}
+.ungc{font-size:13px;margin-top:2px;color:#e3e5ee}
+.ungs{margin:6px 0 0;padding-left:20px;font-size:13px;display:grid;gap:5px;color:#e3e5ee}
+.ungs .chip{margin:1px 2px}
+
+.ovgb{font:700 12px Rajdhani,sans-serif!important;width:auto!important;padding:0 8px!important}.ovgb.on{background:#c9a227!important;color:#111!important;border-color:#c9a227!important}
+.ovgold{margin:8px 0 0;border:1px solid #c9a22755;border-radius:8px;padding:6px 8px;background:#1a160655}
+.ogh{font:700 13px Rajdhani,sans-serif;color:#f3c34f;margin-bottom:2px}
+.ogr{display:grid;grid-template-columns:34px 44px auto;gap:2px 6px;align-items:baseline;padding:3px 4px;border-radius:5px;font-size:12px}
+.ogr b{font-weight:700}.ogr span{opacity:.7}.ogr em{font-style:normal;font-weight:700;color:#f3c34f}
+.ogr small{grid-column:1/-1;opacity:.75;font-size:11px;padding-left:40px}
+.ogr.me{background:#c9a22733;outline:1px solid #c9a227}
+.ogn{margin:4px 0 0;font-size:11px;opacity:.7}
+
+.ovtabs{margin:6px 0 0}.ovtabs button{flex:1}
+.ovtrb{margin:6px 0 0;gap:4px}.ovtrb .trn{display:none}
+.ovl-l li.warn{color:#f3c34f}
+
 .qbar{margin-bottom:12px;padding:12px}
 .qtabs{flex-wrap:wrap}.qtabs .qclr{margin-left:auto}
 .qcost{margin-top:8px}

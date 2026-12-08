@@ -472,8 +472,15 @@ def riot_import(key, riot_id, platform="EUW1", count=20):
     try:
         reg = RIOT_REGION.get(platform, "europe")
         name, tag = riot_id.split("#", 1)
-        acc = _riot("https://%s.api.riotgames.com/riot/account/v1/accounts/by-riot-id/%s/%s"
-                    % (reg, urllib.parse.quote(name.strip()), urllib.parse.quote(tag.strip())), key)
+        try:
+            acc = _riot("https://%s.api.riotgames.com/riot/account/v1/accounts/by-riot-id/%s/%s"
+                        % (reg, urllib.parse.quote(name.strip()), urllib.parse.quote(tag.strip().lstrip("#"))), key)
+        except Exception as e:
+            if "Introuvable" in str(e):
+                raise Exception("Compte « %s#%s » introuvable chez Riot. Vérifie le nom ET le tag : le tag est ce qui suit le # "
+                                "sous ton pseudo dans le client Riot (ex. #EUW, #1234). Les majuscules ne comptent pas, "
+                                "mais une lettre en trop ou en moins, si." % (name.strip(), tag.strip()))
+            raise
         puuid = acc["puuid"]
         ids = _riot("https://%s.api.riotgames.com/tft/match/v1/matches/by-puuid/%s/ids?count=%d"
                     % (reg, puuid, max(1, min(int(count), 40))), key)
