@@ -608,6 +608,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:30px}
 <div class="ov" id="boardOv" hidden role="dialog" aria-modal="true" aria-labelledby="bTitle">
   <div class="bx">
     <div class="mh"><h2 id="bTitle">Board</h2><button class="x2" id="bClose" aria-label="Fermer">×</button></div>
+    <div id="bHow"></div>
     <p class="hint" id="bHint">Fais glisser une unité (clic maintenu) vers une autre case, ou clique-la puis clique la case. Ton placement est sauvegardé.</p>
     <div class="seg" id="stageSeg" style="margin:6px 0 4px"></div>
     <p class="hint" id="stageHint" style="margin:6px 0 0"></p>
@@ -1840,6 +1841,38 @@ OVL.addEventListener('click',e=>{if(!e.target.closest('#ovGold'))return;const o=
   if(window.pywebview&&window.pywebview.api)auto();
   else{let fired=false;window.addEventListener('pywebviewready',()=>{fired=true;auto()});setTimeout(()=>{if(!fired){updOk=true;tryClose()}},1500)}})();
 
+// ================= « Comment la jouer » : guide simple par compo =================
+function howToPlay(c){const m=/Reroll niv\. (\d)/.exec(c.style||''),ck=COST[c.carry]||4,R=u=>QROLE[nk(u)]||'flex';
+  const tr_=Object.entries(compTraits(c)).map(([t,n])=>[t,n,traitLvl(t,n)]).filter(x=>x[2]>0&&TD.T[x[0]]&&TD.T[x[0]].ty!=='unique').sort((a,b)=>b[2]-a[2]||b[1]-a[1]).slice(0,2).map(x=>x[0]+' '+x[1]);
+  const tanks=c.units.filter(u=>R(u)==='tank').sort((a,b)=>(COST[b]||0)-(COST[a]||0)).slice(0,3);
+  const cheap=c.units.filter(u=>(COST[u]||9)<=2).slice(0,3);
+  const three=c.units.filter(u=>stars(c,u)===3);
+  const big=c.units.filter(u=>(COST[u]||0)>=4&&u!==c.carry).slice(0,3);
+  let hold=null;try{const D=detOf(c),L=D?detLevels(c,D):null,e=L&&L.find(x=>x.early&&x.l>=5);if(e){const pos=boardPos(c,D,e);hold=stageHolder(c,new Set(e.u),pos)}}catch(x){}
+  const S=[];
+  S.push(['Le principe',`Ta carry, c'est <b>${esc(c.carry)}</b> (${ck} PO)${c.items.length?` avec ${esc(c.items.join(', '))}`:''}. Le reste du board la protège et la renforce${tr_.length?` grâce à ${esc(tr_.join(' et '))}`:''}.`]);
+  S.push(['Début (2-1 à 3-2)',`Joue les persos les plus forts que tu trouves${cheap.length?` et garde les paires de ${esc(cheap.join(', '))}`:''}. Fais les objets de ${esc(c.carry)} dès que tu as les composants${hold?` et pose-les sur <b>${esc(hold)}</b> en attendant`:''}.`]);
+  if(m){const L=+m[1];S.push(['Milieu de partie',`En 3-1, monte niv. ${L}. Garde 50 PO et roll seulement l'or au-dessus jusqu'à avoir ${esc((three.length?three:[c.carry]).join(', '))} à 3★.`]);
+    S.push(['Fin de partie',`Une fois tes 3★ trouvés, monte niv. 8${big.length?` et ajoute ${esc(big.join(', '))}`:''}. Ne roll plus tout ton or d'un coup.`])}
+  else{S.push(['Milieu de partie',`Garde 50 PO. Monte niv. 7 en 4-1, niv. 8 en 4-2, puis roll jusqu'à ~10 PO pour trouver ${esc(c.carry)}${ck>=4?' 2★':''}${big.length?` et ${esc(big.join(', '))}`:''}.`]);
+    S.push(['Fin de partie',`Remonte à 50 PO, puis niv. 9 quand ton board est stable pour placer les persos les plus chers${/9/.test(c.style||'')?' (cette compo vise le niv. 9)':''}.`])}
+  S.push(['Placement',`${tanks.length?`Devant : ${esc(tanks.join(', '))}. `:''}${esc(c.carry)} derrière, dans un coin, loin des assassins.`]);
+  const unl=unlockInfo(c).filter(r=>!r.ok).map(r=>r.u);const pv=pivotsFor(c)[0];
+  S.push(['À surveiller',`${unl.length?`Débloque ${esc(unl.join(', '))} (voir « Comment débloquer » plus bas). `:''}Si 2 joueurs ou plus prennent ${esc(c.carry)}, change${pv?` vers <b>${esc(pv.x.name)}</b> (${pv.n} persos en commun)`:' de compo'}.`]);
+  return S}
+function howHTML(c){try{const S=howToPlay(c);return `<details class="howp" open><summary>Comment la jouer</summary><ol>${S.map(([t,x])=>`<li><b class="ht">${t}</b> ${x}</li>`).join('')}</ol></details>`}catch(e){return ''}}
+function laboHow(c){const L=Object.keys(c.lv).map(Number).sort((a,b)=>a-b),R=u=>QROLE[nk(u)]||'flex';const fin=c.lv['8']||c.lv[L[L.length-1]];
+  const tanks=fin.filter(u=>R(u)==='tank').slice(0,3),hold=Object.entries(c.hold||{}).map(([k,h])=>`${[].concat(h)[0]} porte les objets de ${k}`);
+  const S=[['Le principe',`Ta carry, c'est <b>${esc(c.carry)}</b>. ${esc(c.idea)}`],
+    ['Début (2-1 à 3-2)',`Pose ${esc(c.lv[L[0]].join(', '))} puis suis les boards niveau par niveau.${hold.length?' '+esc(hold.slice(0,2).join(', '))+' en attendant.':''}`],
+    ['Milieu de partie',"Garde 50 PO, monte niv. 7 en 4-1 et niv. 8 en 4-2, puis roll pour "+esc(c.carry)+"."],
+    ['Placement',`${tanks.length?`Devant : ${esc(tanks.join(', '))}. `:''}${esc(c.carry)} derrière, dans un coin.`],
+    ['À surveiller',esc(c.risk)]];
+  return `<details class="howp" open><summary>Comment la jouer</summary><ol>${S.map(([t,x])=>`<li><b class="ht">${t}</b> ${x}</li>`).join('')}</ol></details>`}
+const _rbeHow=renderBoardExtras;renderBoardExtras=function(){_rbeHow();const b=$('#bHow');if(b&&BC)b.innerHTML=howHTML(BC)};
+const _laboCardHow=laboCard;laboCard=function(c){return _laboCardHow(c).replace(/(<p class="labi">[\s\S]*?<\/p>)/,(m)=>m+laboHow(c))};
+try{renderLabo()}catch(e){}
+
 $('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
 
 }
@@ -1976,6 +2009,11 @@ body.ovl main{padding:0}
 #ovl .note{font-size:12px;margin:0}
 
 /* ajouts v2 */
+.howp{margin:8px 0 6px;border:1px solid #3d63d8;border-radius:10px;background:#172038;padding:10px 12px}
+.howp summary{cursor:pointer;font:700 16px Rajdhani,sans-serif;color:#9fc0ff}
+.howp ol{margin:8px 0 0;padding-left:20px;display:grid;gap:7px;font-size:14px;line-height:1.45;color:#e3e5ee}
+.howp .ht{display:block;color:#fff;font-size:13px;letter-spacing:.02em}
+
 .view.gone{display:none!important}
 #splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:#11131c;transition:opacity .35s}
 #splash.out{opacity:0;pointer-events:none}body.ovl #splash{display:none}
