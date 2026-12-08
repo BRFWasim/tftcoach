@@ -51,6 +51,7 @@ button{cursor:pointer}
     <button role="tab" data-t="items" aria-selected="false">Objets</button>
     <button role="tab" data-t="eco" aria-selected="false">Éco</button>
     <button role="tab" data-t="log" aria-selected="false">Mes parties</button>
+    <button role="tab" data-t="labo" aria-selected="false">Compos maison</button>
     <button role="tab" data-t="aug" aria-selected="false">Augments</button>
     <button role="tab" data-t="tips" aria-selected="false">Conseils</button>
     <button role="tab" data-t="set" aria-selected="false">Paramètres</button>
@@ -210,6 +211,12 @@ td.n,th.r{text-align:end;white-space:nowrap}
       <table class="stack"><thead><tr><th>Date</th><th>Compo</th><th class="r">Place</th><th></th></tr></thead><tbody id="hist"></tbody></table>
     </div>
   </div>
+  <div class="panel pgaw">
+    <h2>Analyse après partie</h2>
+    <p class="hint" style="margin:0">Une fois ta partie finie, l'appli récupère ton board final avec l'API Riot (objets, étoiles, niveau, or restant) et te dit ce qui a manqué. Rien n'est lu pendant la partie. Marche dans l'appli PC avec ta clé API (Paramètres).</p>
+    <div class="row" style="margin-top:10px;gap:8px;align-items:center"><button class="btnc" id="pgaGo">Analyser mes dernières parties</button><select id="pgaN" aria-label="Nombre de parties"><option value="1">1 partie</option><option value="3" selected>3 parties</option><option value="5">5 parties</option><option value="10">10 parties</option></select><span id="pgaState" class="hint" style="margin:0"></span></div>
+    <div id="pgaList" class="pgal"></div>
+  </div>
 </section>
 
 <style>
@@ -268,10 +275,12 @@ td.n,th.r{text-align:end;white-space:nowrap}
       <div class="pal" id="pal"></div>
     </div>
     <div class="bwrap">
+      <div class="panel qbar" id="qBar"></div>
       <div class="mh" style="margin-bottom:0"><h2 id="bName">Mon board</h2><span class="cnt" id="bCount">0 unité</span></div>
       <div class="side3" style="margin-top:8px"><span>Côté ennemi ↑</span><span>Rang du fond ↓</span></div>
       <div class="board" id="myBoard"></div>
       <div class="row"><button class="ghost" id="bClear">Vider le plateau</button></div>
+      <div id="qAdv" class="panel qadv"></div>
       <div id="mbAug" class="mbaug"></div>
     </div>
     <div class="panel ed">
@@ -436,6 +445,11 @@ td.n,th.r{text-align:end;white-space:nowrap}
 .sheet td.same{background:rgba(0,234,255,.06)}
 .note{font-size:14px;color:var(--mut);margin-top:10px}
 </style>
+<section class="view" id="v-labo" hidden>
+  <div class="panel labintro"><h2>Compos maison</h2><p class="hint" style="margin:0">Compos créées par calcul, sans stats de parties : chaque board est noté sur la puissance des paliers de types (lus dans leurs effets), le coût des unités, l'équilibre tanks / carrys et les déblocages. Niv. 4-5 : board indicatif, prends ce que le shop donne dans les mêmes types et garde les paires. Le vrai board commence au niv. 6. Ce sont des théories : à tester en partie.</p></div>
+  <div class="cards" id="laboList"></div>
+</section>
+
 <section class="view" id="v-aug" hidden>
   <div class="filters">
     <div class="seg" id="agR"><button aria-pressed="true" data-v="0">Tous</button><button aria-pressed="false" data-v="1">Argent</button><button aria-pressed="false" data-v="2">Or</button><button aria-pressed="false" data-v="3">Prismatique</button></div>
@@ -1268,7 +1282,7 @@ $('#rGo').addEventListener('click',async()=>{const st=$('#rState');
     st.textContent=`${add} partie${add>1?'s':''} ajoutée${add>1?'s':''} à « Mes parties »${skip?` · ${skip} ignorée${skip>1?'s':''} (déjà notées, ou Double Up / autre mode)`:''}.`}
   catch(e){st.textContent='Import impossible : '+(e&&e.message||e)}finally{b.disabled=false}});
 
-function afterTD(){try{_DC.clear();_DUC.clear();_SPC.clear()}catch(e){}try{renderItemTier();renderDuo();checkPatch()}catch(e){}try{fillPalTrait();renderMbAug()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
+function afterTD(){try{_DC.clear();_DUC.clear();_SPC.clear()}catch(e){}try{renderLabo()}catch(e){}try{renderItemTier();renderDuo();checkPatch()}catch(e){}try{fillPalTrait();renderMbAug()}catch(e){}agIndex();renderTier();renderMatches();renderAug();if(BC&&!$('#boardOv').hidden)renderBoardExtras();renderOvl()}
 try{agIndex();renderAug()}catch(e){}
 // ================= ajouts v2 : objets sur le board, choix de compo avec portraits, panneau « Ce que j'ai », overlay complet, mises à jour =================
 // ---------- persos importants et leurs objets ----------
@@ -1399,7 +1413,7 @@ function detOf(c){if(!c||!TD||!Array.isArray(TD.D)||!TD.D.length)return null;con
   const S=new Set(c.units.map(nk));let best=null,bj=0;for(const d of TD.D){const R=[...new Set(d.u.map(nk))];const i=R.filter(x=>S.has(x)).length;const j=i/((S.size+R.length-i)||1);if(j>bj){bj=j;best=d}}
   const r=bj>=0.6?best:null;_DC.set(key,r);return r}
 function detLevels(c,d){const L=[];const fix=u=>tr(u);
-  for(const l of Object.keys(d.e).map(Number).sort((a,b)=>a-b))if(l>=4&&l<=7)L.push({l,u:[...new Set(d.e[l][0].map(fix))],w:d.e[l][1],early:true});
+  for(const l of Object.keys(d.e).map(Number).sort((a,b)=>a-b))if(l>=4&&l<=7){const all=[...new Set(d.e[l][0].map(fix))],cap=l<=5?3:l===6?4:5,ok=all.filter(u=>(COST[u]||1)<=cap);L.push({l,u:ok,rm:all.filter(u=>!ok.includes(u)),w:d.e[l][1],early:true})}
   for(const l of Object.keys(d.f).map(Number).filter(l=>l>=8&&l<=10).sort((a,b)=>a-b))L.push({l,u:[...new Set(d.f[l].map(fix))],early:false});
   if(!L.some(x=>!x.early))L.push({l:8,u:c.units.slice(),early:false});
   return L.map(x=>({...x,t:d.lv[x.l]||(x.l<=4?'2-1':'')}))}
@@ -1420,7 +1434,7 @@ function curKeep(){return BDET&&BLV?BLV.u:stageUnits(BC,stagePlan(BC)[STAGE].k,S
 function lvTimeline(d){const t=[5,6,7,8,9].filter(l=>d.lv[l]).map(l=>`niv. ${l} en ${d.lv[l]}`);return t.length?'Montée : '+t.join(' · '):''}
 function renderLvSeg(){$('#stageSeg').innerHTML=BLVS.map(L=>`<button data-bl="${L.l}" aria-pressed="${L===BLV}">Niv. ${L.l}${L.t?` <small style="opacity:.7">${esc(L.t)}</small>`:''}</button>`).join('');
   const sub=stageHolder(BC,new Set(BLV.u),BPOS);
-  $('#stageHint').textContent=(BLV.early?`Board le plus joué au niveau ${BLV.l} pour cette compo (MetaTFT)${BLV.w?` · ${Math.round(BLV.w*100)} % de rounds gagnés`:''}.`+(sub?` Ta carry ${BC.carry} n'est pas encore là : construis ses objets sur ${sub}.`:''):`Board final le plus joué au niveau ${BLV.l} (MetaTFT).`)+(lvTimeline(BDET)?' '+lvTimeline(BDET)+'.':'')}
+  $('#stageHint').textContent=(BLV.early?`Board le plus joué au niveau ${BLV.l} pour cette compo (MetaTFT)${BLV.w?` · ${Math.round(BLV.w*100)} % de rounds gagnés`:''}.`+(sub?` Ta carry ${BC.carry} n'est pas encore là : construis ses objets sur ${sub}.`:'')+(BLV.rm&&BLV.rm.length?` Retiré car impossible à ce niveau : ${BLV.rm.join(', ')}.`:''):`Board final le plus joué au niveau ${BLV.l} (MetaTFT).`)+(lvTimeline(BDET)?' '+lvTimeline(BDET)+'.':'')}
 function setLevel(l){const L=BLVS.find(x=>x.l===l);if(!L)return;BLV=L;BPOS=boardPos(BC,BDET,BLV);BSEL=null;renderLvSeg();drawBoard();try{renderBoardExtras()}catch(e){}}
 $('#stageSeg').addEventListener('click',e=>{const b=e.target.closest('[data-bl]');if(b&&BDET)setLevel(+b.dataset.bl)});
 const _openBoard2=openBoard;openBoard=function(n){_openBoard2(n);if(!BC)return;BDET=detOf(BC);
@@ -1578,6 +1592,156 @@ function unlockHTML(c,compact){const L=unlockInfo(c);if(!L.length)return '';
     <div class="unn">${r.ok?'✓ Faisable avec les unités de la compo.':`⚠ ${esc(r.why)}${r.needU.length||r.sugg.length?` Ajoute le temps de le débloquer : ${[...r.needU,...r.sugg].slice(0,3).map(x=>`<span class="chip uc k${COST[x]||0}" data-u="${esc(x)}">${av(x)}${esc(x)} <i class="cst">${COST[x]||'?'} PO</i></span>`).join(' ')}${(()=>{const f=[...r.needU,...r.sugg][0],J=f&&uInfo(f);return J&&J.ul?` <small class="unsub">${esc(f)} se débloque aussi : ${esc(J.ul)}</small>`:''})()}`:''}`}</div></div></div>`).join('')}</div>`}
 window.__tft={get comps(){return COMPS},unlockInfo:c=>unlockInfo(c),openBoard:n=>openBoard(n)};
 const _rbe=renderBoardExtras;renderBoardExtras=function(){_rbe();const box=$('#bUnl');if(box&&BC)box.innerHTML=unlockHTML(BC)};
+// ================= Compos maison (labo) : compos calculées à partir des types, sans stats =================
+const LABO={"comps":[{"id":"colosse","name":"Colosse Vi / Zeri","carry":"Zeri","idea":"7 types actifs au niv. 8 sans aucune unité inutile, 5 tanks dont 2 Colosses à gros PV. Zeri tire derrière, Mel touche les 3 ennemis les plus proches.","lv":{"4":["Annie","Gragas","Jax","Lillia"],"5":["K'Sante","Annie","Gragas","Jax","Ziggs"],"6":["Mel","Tibbers","Annie","Gragas","Jax","Yunara"],"7":["Leona","Mel","Yorick","Braum","Annie","Gragas","Jax"],"8":["Vi","Zeri","Leona","Mel","Yorick","Annie","Gragas","Jax"],"9":["Dr. Mundo","Vi","Zeri","Leona","Mel","Yorick","Annie","Gragas","Jax"]},"pos":{"Gragas":[0,1],"Leona":[0,2],"Vi":[0,3],"Yorick":[0,4],"Jax":[0,5],"Annie":[0,6],"Zeri":[3,0],"Mel":[3,3]},"stars":{"Zeri":1,"Vi":1,"Mel":2,"Leona":2,"Yorick":2,"Annie":2,"Gragas":2,"Jax":2},"items":{"Zeri":["Lame d'infini","Dernier souffle","Soif-de-sang"],"Mel":["Gantelet précieux","Lance de Shojin","Coiffe de Rabadon"],"Vi":["Lithoplastron de gargouille","Armure de Warmog","Griffe de dragon"]},"hold":{"Vi":["Annie","Jax"],"Mel":["Ziggs"],"Zeri":["Yunara"]},"notes":["Annie est un tank (Colosse + bouclier) : elle prend les objets défensifs de Vi jusqu'au niv. 8, puis tu les donnes à Vi.","Objets AP de Mel : sur Ziggs au niv. 5. Objets AD de Zeri : sur Yunara au niv. 6.","Annie 2★ avec 1 objet vers 3-2 : ça débloque Tibbers (niv. 6).","Priorité : Mel 2★, puis Zeri au niv. 8."],"risk":"Vi est dans 4 de ces compos : ne joue pas la même que ton duo."},{"id":"ionic","name":"Ionic Spark flex (Aurora)","carry":"Aurora","idea":"Le board le plus « large » : 8 types actifs au niv. 8. Ionic Spark donne des PV, Garde du corps et Tête d'affiche protègent toute l'équipe.","lv":{"4":["Annie","Jax","Nasus","Ziggs"],"5":["Braum","K'Sante","Annie","Jax","Ziggs"],"6":["Shyvana","K'Sante","Annie","Jax","Elise","Ziggs"],"7":["Aurora","Shyvana","K'Sante","Annie","Jax","Kobuko","Ziggs"],"8":["Nunu et Willump","Vi","Aurora","Shyvana","K'Sante","Annie","Jax","Ziggs"],"9":["Nunu et Willump","Pyke","Vi","Aurora","Shyvana","K'Sante","Annie","Jax","Ziggs"]},"pos":{"K'Sante":[0,2],"Vi":[0,3],"Shyvana":[0,4],"Jax":[0,5],"Nunu et Willump":[1,3],"Annie":[0,1],"Aurora":[3,0],"Ziggs":[3,2]},"stars":{"Nunu et Willump":1,"Vi":1,"Aurora":2,"Shyvana":2,"K'Sante":2,"Annie":2,"Jax":2,"Ziggs":2},"items":{"Aurora":["Gantelet précieux","Coiffe de Rabadon","Lance de Shojin"],"Vi":["Lithoplastron de gargouille","Armure de Warmog","Griffe de dragon"],"Annie":["Morellonomicon","Main de la justice"]},"hold":{"Aurora":["Ziggs"],"Vi":["K'Sante"]},"notes":["Ziggs 2★ avec 1 objet au stage 2 : ça débloque Kobuko.","Pyke (niv. 9) se débloque en finissant un combat avec 85 PO ou plus : garde ton or."],"risk":"Beaucoup de petits types : fort en milieu de partie, moins de dégâts bruts en fin."},{"id":"kda","name":"K/DA + Garde du corps (Ahri)","carry":"Ahri","idea":"K/DA compte les étoiles : Lillia et Gragas 3★ font monter le palier. 4 Gardes du corps renforcent la résistance de toute l'équipe.","lv":{"4":["Gragas","Jax","Lillia","Yunara"],"5":["Annie","Gragas","Jax","Lillia","Ziggs"],"6":["Ahri","Ekko","Gragas","Jax","Lillia","Neeko"],"7":["Ahri","Leona","Locke","K'Sante","Gragas","Jax","Lillia"],"8":["Nidalee","Vi","Ahri","Leona","K'Sante","Gragas","Jax","Lillia"],"9":["Nidalee","Vi","Zeri","Ahri","Leona","K'Sante","Gragas","Jax","Lillia"]},"pos":{"Lillia":[0,1],"Leona":[0,2],"Vi":[0,3],"K'Sante":[0,4],"Gragas":[0,5],"Jax":[1,4],"Nidalee":[2,6],"Ahri":[3,0]},"stars":{"Nidalee":1,"Vi":1,"Ahri":2,"Leona":2,"K'Sante":2,"Jax":2,"Gragas":3,"Lillia":3},"items":{"Ahri":["Lance de Shojin","Gantelet précieux","Coiffe de Rabadon"],"Nidalee":["Pistolame Hextech","Main de la justice"],"Leona":["Lithoplastron de gargouille","Griffe de dragon","Armure de Warmog"]},"hold":{"Ahri":["Ziggs"],"Leona":["Gragas"],"Nidalee":["Jax"]},"notes":["Reroll léger pour Lillia et Gragas 3★ : K/DA monte avec les étoiles et Gragas devient plus fort pour chaque allié K/DA 3★."],"risk":"Lillia et Gragas sont joués par d'autres compos K/DA : regarde les boards adverses."},{"id":"hitmaker","name":"Hitmaker Jinx","carry":"Jinx","idea":"Hitmaker 4 : les 2 Hitmakers avec le plus d'objets deviennent « superstars » (+40 % de dégâts d'attaque). Ionic Spark 3 ajoute des PV.","lv":{"4":["Annie","Elise","Sett","Ziggs"],"5":["Ekko","Swain","Annie","Lux","Elise"],"6":["Shyvana","Swain","Tibbers","Annie","Jax","Yunara"],"7":["Jinx","Shyvana","Xayah","Senna","Swain","Annie","Lucian"],"8":["Miss Fortune","Vi","Jinx","Shyvana","Xayah","Senna","Swain","Annie"],"9":["Miss Fortune","Vi","Jinx","Shyvana","Wukong","Xayah","Senna","Swain","Annie"]},"pos":{"Annie":[0,2],"Vi":[0,3],"Shyvana":[0,4],"Swain":[0,5],"Jinx":[3,0],"Senna":[3,2],"Miss Fortune":[3,4],"Xayah":[3,6]},"stars":{"Miss Fortune":1,"Vi":1,"Jinx":2,"Xayah":2,"Shyvana":2,"Senna":2,"Swain":2,"Annie":2},"items":{"Jinx":["Lame enragée de Guinsoo","Lame d'infini","Dernier souffle"],"Xayah":["Lame d'infini","Soif-de-sang","Dernier souffle"],"Shyvana":["Lithoplastron de gargouille","Armure de Warmog","Griffe de dragon"]},"hold":{"Jinx":["Yunara"],"Shyvana":["Annie","Swain"],"Xayah":["Lucian"]},"notes":["Jinx est verrouillée : il faut 3 objets sur un Ionic Spark. Mets les 3 objets défensifs de Shyvana sur Annie (tank Ionic Spark) : ça débloque Jinx et Annie tient devant.","Objets AD de Jinx : sur Yunara (Ionic Spark, AD) au niv. 6, puis sur Jinx.","Niv. 7 : peu de tanks, monte vite au niv. 8 pour Vi."],"risk":"Seulement 3 vrais tanks : place bien Annie devant avec son bouclier."},{"id":"tireur","name":"Tireur + Rock (Vayne)","carry":"Vayne","idea":"Tireur 4 : 2 ricochets à 30 % sur chaque attaque et sort. Rock 3 invoque l'Idole infernale. Les unités pas chères restent jusqu'au niv. 8.","lv":{"4":["Annie","Illaoi","Sett","Ziggs"],"5":["Draven","Kai'Sa","Swain","Annie","Illaoi"],"6":["Vayne","Draven","Kai'Sa","Swain","Camille","Illaoi"],"7":["Mel","Vayne","Draven","Kai'Sa","Swain","Camille","Illaoi"],"8":["Twisted Fate","Vayne","Mel","Draven","Kai'Sa","Swain","Camille","Illaoi"],"9":["Twisted Fate","Mel","Vayne","Yone","Draven","Kai'Sa","Swain","Camille","Illaoi"]},"pos":{"Illaoi":[0,2],"Swain":[0,3],"Camille":[0,4],"Mel":[2,3],"Vayne":[3,0],"Draven":[3,1],"Kai'Sa":[3,5],"Twisted Fate":[3,6]},"stars":{"Twisted Fate":1,"Vayne":2,"Mel":2,"Draven":2,"Kai'Sa":2,"Swain":2,"Camille":2,"Illaoi":2},"items":{"Vayne":["Lame enragée de Guinsoo","Lame d'infini","Soif-de-sang"],"Draven":["Lame funeste","Dernier souffle"],"Swain":["Armure de Warmog","Lithoplastron de gargouille","Griffe de dragon"]},"hold":{"Vayne":["Draven"],"Draven":["Kai'Sa"],"Swain":["Illaoi"]},"notes":["Vayne se débloque avec 5 niveaux d'étoiles de persos Rock / Tireur différents : Draven, Kai'Sa, Swain 1★ + Camille 2★ = 5.","Roll pour Vayne 2★ en 4-2."],"risk":"Seulement 3 tanks : mets les objets défensifs sur Swain sans attendre."},{"id":"classique","name":"Classique + Chorégraphe (Jhin)","carry":"Jhin","idea":"Classique 4 captive les ennemis (−10 % de dégâts infligés) et donne de l'amplification. Chorégraphe : bouclier pour les 2 premières rangées, dégâts en plus pour le fond.","lv":{"4":["Jax","Nasus","Samira","Ziggs"],"5":["Evelynn","Kai'Sa","Nasus","Samira","Lillia"],"6":["Thresh","K'Sante","Swain","Nasus","Renata Glasc","Samira"],"7":["Ahri","Jhin","Leona","Thresh","Swain","Nasus","Samira"],"8":["Nidalee","Ahri","Jhin","Leona","Thresh","Swain","Samira","Nasus"],"9":["Nidalee","Nunu et Willump","Ahri","Jhin","Leona","Thresh","Swain","Samira","Nasus"]},"pos":{"Swain":[0,2],"Leona":[0,3],"Nasus":[0,4],"Thresh":[0,5],"Nidalee":[2,5],"Jhin":[3,0],"Samira":[3,1],"Ahri":[3,6]},"stars":{"Nidalee":1,"Jhin":2,"Ahri":2,"Leona":2,"Thresh":2,"Swain":2,"Samira":2,"Nasus":2},"items":{"Jhin":["Lame enragée de Guinsoo","Lame d'infini","Dernier souffle"],"Ahri":["Lance de Shojin","Gantelet précieux","Coiffe de Rabadon"],"Thresh":["Lithoplastron de gargouille","Armure de Warmog","Griffe de dragon"]},"hold":{"Jhin":["Samira"],"Thresh":["Nasus"],"Ahri":["Ziggs","Evelynn","Renata Glasc"]},"notes":["Samira est verrouillée : mets d'abord 2 objets sur Nasus (Classique) pour la débloquer.","Thresh : les ennemis doivent passer 275 sec captivés par tes Classique. Joue Samira, Nasus et Renata tôt.","Vladimir est retiré : il exige un seul champion sur tes 2 premières rangées, impossible ici.","Niv. 9 : ajoute Nunu (Tête d'affiche 3), pas Vi : ses types ne s'activent pas ici."],"risk":"La plus fragile : si Thresh n'est pas débloqué en 3-2, reste plus longtemps sur Samira et Nasus."}],"roles":{"Annie":"tank","Gragas":"tank","Jax":"tank","Lillia":"tank","K'Sante":"tank","Ziggs":"carry","Mel":"carry","Tibbers":"tank","Yunara":"carry","Leona":"tank","Yorick":"tank","Braum":"tank","Vi":"tank","Zeri":"carry","Dr. Mundo":"tank","Nasus":"tank","Shyvana":"tank","Elise":"tank","Aurora":"carry","Kobuko":"tank","Nunu et Willump":"tank","Pyke":"carry","Ahri":"carry","Ekko":"carry","Neeko":"tank","Locke":"carry","Nidalee":"carry","Sett":"tank","Swain":"tank","Lux":"carry","Jinx":"carry","Xayah":"carry","Senna":"carry","Lucian":"carry","Miss Fortune":"carry","Wukong":"tank","Illaoi":"tank","Draven":"carry","Kai'Sa":"carry","Vayne":"carry","Camille":"tank","Twisted Fate":"carry","Yone":"tank","Samira":"carry","Evelynn":"carry","Thresh":"tank","Renata Glasc":"carry","Jhin":"carry"}};
+const LTIME={4:'2-1',5:'2-5',6:'3-2',7:'4-1',8:'4-2',9:'5-1'};
+const LLV={};
+function laboPos(c,units){const P={},used=new Set(),key=k=>k[0]*7+k[1];
+  for(const u of units)if(c.pos[u]){const i=key(c.pos[u]);if(!used.has(i)){P[u]=i;used.add(i)}}
+  for(const [k,hs] of Object.entries(c.hold||{})){const h=[].concat(hs).find(x=>units.includes(x));if(h&&!units.includes(k)&&c.pos[k]&&P[h]==null){const i=key(c.pos[k]);if(!used.has(i)){P[h]=i;used.add(i)}}}
+  const slots={tank:[3,2,4,1,5,0,6],flex:[10,9,11,8,12,7,13],carry:[21,27,22,26,23,25,24,16,18]};
+  for(const u of units){if(P[u]!=null)continue;const r=LABO.roles[u]||'flex';const l=(slots[r]||slots.flex).concat([...Array(28).keys()]);const i=l.find(x=>!used.has(x));P[u]=i;used.add(i)}
+  return P}
+const LSCAP={1:{4:1,5:2,6:2,7:3},2:{4:1,5:1,6:2,7:2,8:3},3:{4:1,5:1,6:1,7:2},4:{8:1,9:2},5:{}};
+function laboStars(c,u,L){const k=COST[u]||9,fin=c.stars[u]||(k<=2?2:1);return fin;const cap=LSCAP[k]||{};let m=1;for(const [l,v] of Object.entries(cap))if(L>=+l)m=v;return Math.min(fin,m)}
+function laboItems(c,units){const H={};for(const [k,it] of Object.entries(c.items)){if(units.includes(k))H[k]=(H[k]||[]).concat(it);else{const h=[].concat((c.hold||{})[k]||[]).find(x=>units.includes(x));if(h&&!H[h])H[h]=it.slice(0,3)}}for(const k in H)H[k]=H[k].slice(0,3);return H}
+function laboTraits(units,c,L){if(!TD)return '';const cnt={};for(const u of units){const h=UIX[nk(u)];if(h)(h[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+(t==='K/DA'&&c?laboStars(c,u,L):1))}
+  return Object.entries(cnt).map(([t,n])=>[t,n,traitLvl(t,n)]).filter(x=>x[2]>0&&TD.T[x[0]]&&TD.T[x[0]].ty!=='unique').sort((a,b)=>b[2]-a[2]||b[1]-a[1]).map(([t,n,l])=>`<span class="trb l${l}" data-tr="${esc(t)}">${traitIcon(t)}<b>${n}</b><i class="trn">${esc(t)}</i></span>`).join('')}
+function laboCard(c){const L=LLV[c.id]||8,units=c.lv[L],P=laboPos(c,units),H=laboItems(c,units),at={};for(const u of units)at[P[u]]=u;
+  let b='';for(let r=0;r<4;r++){b+=`<div class="brow${r%2?' odd':''}">`;for(let col=0;col<7;col++){const u=at[r*7+col];
+    if(u){const s=laboStars(c,u,L);b+=`<div class="hex u${s===3?' g3':''}${u===c.carry?' cyh':''}" style="--kc:${KC[COST[u]]||'#666'}" data-u="${esc(u)}"><img class="hp" src="${pic(u)}" alt="" onerror="this.remove()"><span class="in"><span class="sx s${s}">${starTxt(s)}</span><span class="ini">${esc(u.slice(0,2))}</span><span class="nm">${esc(u)}</span>${H[u]?`<span class="it">${H[u].map(x=>ii(x,'bi')||'<i></i>').join('')}</span>`:''}</span></div>`}else b+='<div class="hex"></div>'}b+='</div>'}
+  const keyItems=Object.entries(c.items).map(([u,it])=>`<div class="hrow"><img src="${pic(u)}" alt="" data-u="${esc(u)}" onerror="this.remove()"><span>${esc(u)}</span><div>${it.map(i=>`<span class="chip i" data-i="${esc(i)}">${ii(i)||''}${esc(i)}</span>`).join('')}</div></div>`).join('');
+  const holdTxt=Object.entries(c.hold||{}).map(([k,hs])=>[k,[].concat(hs).find(x=>units.includes(x))]).filter(([k,h])=>h&&!units.includes(k)).map(([k,h])=>`${h} porte les objets de ${k} en attendant`).join(' · ');
+  return `<article class="card lab"><div class="ch"><div class="tier tL">L</div><img class="cav big" data-u="${esc(c.carry)}" src="${pic(c.carry)}" alt="" onerror="this.remove()"><div class="cht"><h3>${esc(c.name)}</h3><div class="tag">Compo calculée · Fast 8 <span class="tnd lb">théorie</span></div></div></div>
+  <p class="labi">${esc(c.idea)}</p>
+  <div class="seg lseg" data-lab="${c.id}">${Object.keys(c.lv).map(l=>`<button data-ll="${l}" aria-pressed="${+l===L}">Niv. ${l}<small>${LTIME[l]||''}</small></button>`).join('')}</div>
+  <div class="trbs" style="margin:8px 0 0">${laboTraits(units,c,L)}</div>
+  <div class="board ovbd labbd">${b}</div>
+  ${holdTxt?`<p class="hint" style="margin:4px 0 0">${esc(holdTxt)}.</p>`:''}
+  <div class="lbl">Étoiles à viser</div><div class="tiles">${units.map(u=>{const s=laboStars(c,u,L);return `<span data-u="${esc(u)}" class="utl k${COST[u]||0}${u===c.carry?' cy':''}"><i class="st s${s}">${starTxt(s)}</i><img src="${pic(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(u)}</b></span>`}).join('')}</div>
+  <div class="lbl">Objets des persos clés</div>${keyItems}
+  <div class="lbl">À savoir</div><ul class="labn">${c.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
+  <p class="labr">⚠ ${esc(c.risk)}</p>
+  <button class="ghost labcp" data-lcp="${c.id}">Copier ce niveau dans « Mon board »</button></article>`}
+function renderLabo(){const box=$('#laboList');if(!box)return;box.innerHTML=LABO.comps.map(laboCard).join('')}
+$('#laboList').addEventListener('click',e=>{const b=e.target.closest('[data-ll]');if(b){const id=b.closest('[data-lab]').dataset.lab;LLV[id]=+b.dataset.ll;const c=LABO.comps.find(x=>x.id===id);const card=b.closest('article');card.outerHTML=laboCard(c);return}
+  const cp=e.target.closest('[data-lcp]');if(cp){const c=LABO.comps.find(x=>x.id===cp.dataset.lcp),L=LLV[c.id]||8,units=c.lv[L],P=laboPos(c,units),H=laboItems(c,units);
+    MB={name:c.name.slice(0,30),units:{}};for(const u of units)MB.units[P[u]]={n:u,s:laboStars(c,u,L),it:H[u]?[...H[u]]:[]};USEL=null;show('build');renderMB()}});
+try{renderLabo()}catch(e){}
+// ================= Board rapide (rempli à la main) + conseils à l'instant T =================
+const QROLE_RAW={"Ahri":"carry","Akali":"carry","Akali TD":"flex","Alistar":"carry","Alune":"carry","Amumu":"carry","Annie":"tank","Aphelios":"carry","Ashe":"carry","Aurora":"carry","Bard":"carry","Accordéon":"flex","Violoncelle":"flex","Baron Nashor":"carry","Tambour":"flex","Héraut de la Faille":"flex","Trompette":"flex","Braum":"tank","Briar":"tank","Camille":"tank","La Bête qui dévore toute chanson":"flex","Draven":"carry","Dr. Mundo":"carry","Ekko":"tank","Elise":"tank","Evelynn":"carry","Ezreal":"carry","Galio":"tank","Garen":"carry","Gnar":"carry","Gragas":"tank","Graves":"carry","Gwen":"carry","Illaoi":"tank","Janna":"carry","Jax":"tank","Jhin":"carry","Jinx":"carry","Kai'Sa":"carry","Karthus":"carry","Katarina":"tank","Kayle":"carry","Kayn":"tank","Kennen":"tank","Kobuko":"tank","K'Sante":"tank","Lee Sin":"carry","Leona":"tank","Lillia":"tank","Locke":"carry","Lucian":"carry","Lulu":"carry","Lux":"carry","Malzahar":"carry","Mel":"carry","Miss Fortune":"carry","Mordekaiser":"flex","Nasus":"tank","Neeko":"carry","Nidalee":"carry","Nunu et Willump":"tank","Olaf":"tank","Pyke":"carry","Qiyana":"carry","Rakan":"carry","Rell":"flex","Renata Glasc":"carry","Renekton":"tank","Samira":"carry","Senna":"carry","Séraphine":"carry","Sett":"tank","Shyvana":"tank","Smeech":"tank","Sona":"flex","Swain":"tank","Syndra":"carry","Taliyah":"carry","Taric":"tank","Teemo":"carry","Thresh":"tank","Tibbers":"tank","Tristana":"carry","Twisted Fate":"carry","Varus":"carry","Vayne":"carry","Vi":"tank","Viego":"tank","Vladimir":"carry","Wukong":"flex","Xayah":"carry","Yasuo":"tank","Yone":"tank","Yorick":"tank","Yunara":"carry","Yuumi":"carry","Zac":"tank","Zeri":"carry","Ziggs":"carry","Zoé":"carry"};const QROLE={};for(const k in QROLE_RAW)QROLE[nk(k)]=QROLE_RAW[k];
+const QCMP=CMP.filter(x=>x!=="Frying Pan").map(tr);
+let QRES=[],QSEL=null,QCOST=0,QTAB='u';try{QRES=JSON.parse(localStorage.getItem('tftQRes')||'[]');if(!Array.isArray(QRES))QRES=[]}catch(e){QRES=[]}
+QRES=QRES.filter(x=>QCMP.includes(x)).slice(0,20);
+const qStore=()=>{try{localStorage.setItem('tftQRes',JSON.stringify(QRES))}catch(e){}};
+const isCmp=x=>QCMP.includes(x);
+function qCombine(a,b){const A=EN[a]||a,B=EN[b]||b;const r=REC.find(x=>(x[0]===A&&x[1]===B)||(x[0]===B&&x[1]===A));return r?tr(r[2]):null}
+function qSlot(n){const used=new Set(Object.keys(MB.units).map(Number));const r=QROLE[nk(n)]||'flex';
+  const S={tank:[3,2,4,1,5,0,6,10,9,11,8,12],carry:[21,27,22,26,20,23,25,24,14,15,16,17],flex:[10,9,11,8,12,7,13,17,16,18,15,19]}[r];
+  return S.concat([...Array(28).keys()]).find(i=>!used.has(i))}
+function qFind(n){for(const k in MB.units)if(MB.units[k].n===n)return +k;return null}
+function qAdd(n){const i=qFind(n);if(i!=null){const u=MB.units[i];if(u.s<3)u.s++;}else{if(Object.keys(MB.units).length>=28)return;MB.units[qSlot(n)]={n,s:1,it:[]}}renderMB()}
+function qRem(n){const i=qFind(n);if(i==null)return;const u=MB.units[i];if(u.s>1)u.s--;else{delete MB.units[i];if(USEL===i)USEL=null}renderMB()}
+function qGive(i,c){const u=MB.units[i];if(!u)return false;const k=u.it.findIndex(isCmp);
+  if(k>=0){const it=qCombine(u.it[k],c);if(!it)return false;u.it[k]=it;return true}
+  if(u.it.length>=3)return false;u.it.push(c);return true}
+function renderQBar(){const box=$('#qBar');if(!box)return;
+  const tabs=`<div class="seg qtabs"><button data-qt="u" aria-pressed="${QTAB==='u'}">Persos</button><button data-qt="c" aria-pressed="${QTAB==='c'}">Composants</button><button class="qclr" data-qclr="1">Vider</button></div>`;
+  let body='';
+  if(QTAB==='u'){const on={};for(const u of Object.values(MB.units))on[u.n]=u.s;
+    body=`<div class="costs qcost">${[0,1,2,3,4,5].map(c=>`<button data-qc="${c}" aria-pressed="${QCOST===c}">${c||'Tous'}</button>`).join('')}</div>
+    <div class="qgrid">${ALLCH.filter(n=>(COST[n]||0)<=5&&(!QCOST||COST[n]===QCOST)).map(n=>`<button class="qu k${COST[n]}${on[n]?' on':''}" data-qu="${esc(n)}" title="${esc(n)} : clic = ajouter / +1 étoile · clic droit = retirer"><img src="${pic(n)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${on[n]?`<i class="st s${on[n]}">${starTxt(on[n])}</i>`:''}<b>${esc(n)}</b></button>`).join('')}</div>
+    <p class="hint qh">Clic = ajouter (placé tout seul) ou +1 étoile · clic droit ou appui long = −1 étoile / retirer.</p>`}
+  else{body=`<div class="qcmp">${QCMP.map(c=>`<button data-qadd="${esc(c)}" data-i="${esc(c)}" title="Ajouter à ma réserve">${ii(c)||''}<span>${esc(c)}</span></button>`).join('')}</div>
+    <div class="lbl">Ma réserve ${QRES.length?'(clique un composant, puis un perso sur le board)':''}</div>
+    <div class="qres">${QRES.map((c,k)=>`<button class="${QSEL===k?'on':''}" data-qsel="${k}" title="${esc(c)}">${ii(c)||esc(c)}<i data-qdel="${k}" aria-label="Retirer">×</i></button>`).join('')||'<span class="tag">Vide : clique les composants que tu as.</span>'}</div>
+    <p class="hint qh">Deux composants sur le même perso = l'objet complet se fait tout seul.</p>`}
+  box.innerHTML=tabs+body}
+function qComps(){const units=[...new Set(Object.values(MB.units).map(u=>u.n))];if(!units.length)return[];const S=new Set(units.map(nk));
+  const pool=COMPS.map(c=>({name:c.name,carry:c.carry,units:c.units,items:c.items,src:'meta',avg:c.avg}));
+  try{for(const c of LABO.comps)pool.push({name:c.name+' (maison)',carry:c.carry,units:c.lv['8'],items:c.items[c.carry]||[],src:'labo',avg:5})}catch(e){}
+  return pool.map(c=>{const inter=c.units.filter(u=>S.has(nk(u)));return {...c,inter:inter.length,miss:c.units.filter(u=>!S.has(nk(u))).sort((a,b)=>(COST[a]||9)-(COST[b]||9))}})
+    .filter(c=>c.inter>=Math.min(2,units.length)).sort((a,b)=>b.inter/b.units.length-a.inter/a.units.length||a.avg-b.avg).slice(0,3)}
+function qTraitsNext(){if(!TD)return[];const cnt={},seen=new Set();for(const u of Object.values(MB.units)){if(seen.has(nk(u.n)))continue;seen.add(nk(u.n));const h=UIX[nk(u.n)];if(h)(h[1].t||[]).forEach(t=>cnt[t]=(cnt[t]||0)+1)}
+  const out=[];for(const [t,n] of Object.entries(cnt)){const T=TD.T[t];if(!T||T.ty==='unique')continue;const bp=[...new Set(T.b.map(b=>b[0]).filter(x=>x>0))].sort((a,b)=>a-b);const nx=bp.find(x=>x>n);if(nx&&nx-n===1){
+    const cand=ALLCH.filter(c=>!seen.has(nk(c))&&(COST[c]||9)<=5&&((UIX[nk(c)]||[0,{}])[1].t||[]).includes(t)).sort((a,b)=>COST[a]-COST[b]).slice(0,4);if(cand.length)out.push({t,n,nx,cand})}}
+  return out.sort((a,b)=>b.nx-a.nx).slice(0,4)}
+function qItems(top){const owned=QRES.slice();if(!owned.length)return[];const want=new Map();
+  if(top){for(const x of top.items||[])want.set(x,top.carry)}
+  for(const u of Object.values(MB.units))for(const x of recFor(u.n).map(tr).slice(0,3))if(!want.has(x))want.set(x,u.n);
+  const res=[],used=new Set();
+  for(const [it,who] of want){const r=RCPm()[it];if(!r)continue;const a=owned.indexOf(r[0]);if(a<0)continue;const b=owned.findIndex((x,k)=>x===r[1]&&k!==a);if(b<0)continue;const key=[a,b].sort().join();if(used.has(key))continue;used.add(key);res.push({it,who,r})}
+  const half=[];for(const u of Object.values(MB.units)){const k=u.it.findIndex(isCmp);if(k<0)continue;for(const c of new Set(owned)){const it=qCombine(u.it[k],c);if(it&&want.has(it)&&want.get(it)===u.n)half.push({it,who:u.n,r:[u.it[k],c],on:true})}}
+  return half.concat(res).slice(0,4)}
+function renderQAdv(){const box=$('#qAdv');if(!box)return;const n=Object.keys(MB.units).length;if(!n){box.innerHTML='';return}
+  const cs=qComps(),top=cs[0],tn=qTraitsNext(),its=qItems(top);
+  const port=(u,cls)=>`<button class="qm${cls?' '+cls:''}" data-qu="${esc(u)}" title="Ajouter ${esc(u)}"><img src="${pic(u)}" alt="" onerror="this.style.visibility='hidden'"><b>${esc(u)}</b></button>`;
+  box.innerHTML=`<h2>Conseils à l'instant T</h2>
+  <div class="lbl">Compos les plus proches</div>${cs.length?cs.map(c=>`<div class="qcp"><img class="cav" src="${pic(c.carry)}" alt="" onerror="this.remove()"><div class="qct"><b>${esc(c.name)}</b><span class="tag">${c.inter}/${c.units.length} persos${c.src==='meta'?` · place moy. ${c.avg.toFixed(2)}`:''}</span><div class="qmr">${c.miss.slice(0,6).map(u=>port(u)).join('')}</div></div></div>`).join(''):'<p class="hint">Pose au moins 2 persos d\'une même compo.</p>'}
+  ${top&&top.miss.length?`<div class="lbl">À acheter en priorité</div><div class="qmr">${top.miss.filter(u=>(COST[u]||9)<=Math.max(2,Math.min(5,Math.ceil(n/2)+1))).slice(0,4).map(u=>port(u,'buy')).join('')||'<span class="tag">Rien de pas cher : monte de niveau pour trouver les persos de '+esc(top.name)+'.</span>'}</div>`:''}
+  ${tn.length?`<div class="lbl">Types à 1 perso du palier suivant</div>${tn.map(x=>`<div class="qtn"><span class="trb l1">${traitIcon(x.t)}<b>${x.n}→${x.nx}</b><i class="trn">${esc(x.t)}</i></span><div class="qmr">${x.cand.map(u=>port(u)).join('')}</div></div>`).join('')}`:''}
+  ${QRES.length?`<div class="lbl">Objets à faire avec ta réserve</div>${its.length?its.map(x=>`<div class="hrow">${ii(x.it)||''}<span><b>${esc(x.it)}</b> → ${esc(x.who)}</span><span class="rcp">${ii(x.r[0],'rci')||esc(x.r[0])}<em>+</em>${ii(x.r[1],'rci')||esc(x.r[1])}</span>${x.on?'<span class="tag">déjà 1 sur lui</span>':''}</div>`).join(''):'<p class="hint">Aucun objet conseillé faisable avec ta réserve pour l\'instant.</p>'}`:''}`}
+const _renderMBq=renderMB;renderMB=function(){_renderMBq();try{renderQBar();renderQAdv()}catch(e){}};
+$('#qBar').addEventListener('click',e=>{const t=e.target;
+  const qt=t.closest('[data-qt]');if(qt){QTAB=qt.dataset.qt;renderQBar();return}
+  if(t.closest('[data-qclr]')){MB={name:'',units:{}};QRES=[];QSEL=null;USEL=null;qStore();renderMB();return}
+  const qc=t.closest('[data-qc]');if(qc){QCOST=+qc.dataset.qc;renderQBar();return}
+  const qu=t.closest('[data-qu]');if(qu){if(qu._lp){qu._lp=false;return}qAdd(qu.dataset.qu);return}
+  const qa=t.closest('[data-qadd]');if(qa){if(QRES.length<20)QRES.push(qa.dataset.qadd);qStore();renderQBar();renderQAdv();return}
+  const qd=t.closest('[data-qdel]');if(qd){QRES.splice(+qd.dataset.qdel,1);QSEL=null;qStore();renderQBar();renderQAdv();return}
+  const qs=t.closest('[data-qsel]');if(qs){const k=+qs.dataset.qsel;QSEL=QSEL===k?null:k;renderQBar()}});
+$('#qBar').addEventListener('contextmenu',e=>{const qu=e.target.closest('[data-qu]');if(qu){e.preventDefault();qRem(qu.dataset.qu)}});
+let _qlp=null;$('#qBar').addEventListener('pointerdown',e=>{const qu=e.target.closest('[data-qu]');if(!qu||e.pointerType==='mouse')return;_qlp=setTimeout(()=>{qu._lp=true;qRem(qu.dataset.qu)},550)});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('#qBar').addEventListener(ev,()=>clearTimeout(_qlp)));
+$('#qAdv').addEventListener('click',e=>{const qu=e.target.closest('[data-qu]');if(qu)qAdd(qu.dataset.qu)});
+$('#myBoard').addEventListener('click',e=>{if(QSEL==null)return;const b=e.target.closest('.hex');if(!b)return;const i=+b.dataset.h;if(!MB.units[i])return;e.stopImmediatePropagation();
+  const c=QRES[QSEL];if(c&&qGive(i,c)){QRES.splice(QSEL,1);qStore()}QSEL=null;renderMB()},true);
+try{renderQBar();renderQAdv()}catch(e){}
+
+// ================= Analyse après partie (API Riot, partie terminée) =================
+let PGA=[];try{PGA=JSON.parse(localStorage.getItem('tftPGA')||'[]');if(!Array.isArray(PGA))PGA=[]}catch(e){PGA=[]}
+const cleanIt=x=>{x=String(x||'');if(/^TFT/.test(x)){x=x.replace(/^TFT\d*_(Item_)?/,'').replace(/([a-z])([A-Z])/g,'$1 $2')}return tr(x)};
+function pgaBest(units){const S=new Set(units.map(u=>nk(u.n)));let best=null,bs=0;
+  const pool=COMPS.map(c=>({name:c.name,carry:c.carry,units:c.units,items:c.items}));try{for(const c of LABO.comps)pool.push({name:c.name+' (maison)',carry:c.carry,units:c.lv['8'],items:c.items[c.carry]||[]})}catch(e){}
+  for(const c of pool){const C=new Set(c.units.map(nk));const i=[...C].filter(x=>S.has(x)).length;const j=i/((S.size+C.size-i)||1);if(j>bs){bs=j;best=c}}return bs>=0.3?{c:best,j:bs}:null}
+function pgaTips(g){const T=[],good=[],units=g.units.map(u=>({n:tr(u[0]),s:u[1]||1,it:(u[2]||[]).map(cleanIt)})),lvl=g.lvl||0,p=g.p;
+  const m=pgaBest(units);
+  if(m){const c=m.c,have=new Set(units.map(u=>nk(u.n)));const miss=c.units.filter(u=>!have.has(nk(u)));const extra=units.filter(u=>!c.units.some(x=>nk(x)===nk(u.n))).map(u=>u.n);
+    if(miss.length)T.push(`Il te manquait ${miss.length} perso${miss.length>1?'s':''} de ${c.name} : ${miss.join(', ')}.`);else good.push(`Compo ${c.name} complète.`);
+    if(extra.length&&miss.length)T.push(`Persos hors compo : ${extra.join(', ')}. Remplace-les par ceux qui manquent.`);
+    const cu=units.find(u=>nk(u.n)===nk(c.carry));
+    if(!cu)T.push(`Ta carry ${c.carry} n'était pas sur le board.`);
+    else{if(cu.s<2&&(COST[cu.n]||0)<=4)T.push(`${c.carry} n'était qu'à 1★ : roll plus pour la monter à 2★.`);else good.push(`${c.carry} ${starTxt(cu.s)}.`);
+      const ok=cu.it.filter(x=>c.items.includes(x));if(cu.it.length<3)T.push(`${c.carry} n'avait que ${cu.it.length} objet${cu.it.length>1?'s':''} sur 3.`);
+      if(c.items.length&&ok.length<2)T.push(`Objets conseillés pour ${c.carry} : ${c.items.join(', ')}${cu.it.length?` (tu avais : ${cu.it.join(', ')})`:''}.`);else if(ok.length>=2)good.push(`Bons objets sur ${c.carry}.`)}}
+  if(m){const off=new Set(m.c.items);for(const u of units)if(QROLE[nk(u.n)]==='tank'&&nk(u.n)!==nk(m.c.carry)){const bad=u.it.filter(x=>off.has(x));if(bad.length)T.push(`${u.n} est un tank mais portait ${bad.join(', ')} : c'est un objet pour ${m.c.carry}.`)}}
+  else T.push('Board trop éloigné des compos connues : tu as sans doute joué flex. Choisis une compo plus tôt (vers 3-2).');
+  const one=units.filter(u=>u.s===1&&(COST[u.n]||0)<=3);if(one.length>=3)T.push(`${one.length} persos pas chers encore à 1★ (${one.map(u=>u.n).join(', ')}) : il fallait monter les étoiles.`);
+  if(lvl&&lvl<8&&p>4)T.push(`Tu as fini niveau ${lvl} : monte niv. 8 vers 4-2 pour trouver tes persos 4 coûts.`);
+  if(g.gold!=null&&p>1&&g.gold>=20)T.push(`Éliminé avec ${g.gold} PO non dépensées : roll tout ton or quand tu es en danger.`);
+  if(g.traits&&g.traits.length){const near=g.traits.filter(t=>t[2]===0&&t[1]>=1).length;if(near>=4)T.push(`${near} types posés sans être actifs : board trop dispersé.`)}
+  const empty=units.filter(u=>!u.it.length).length;if(units.length&&empty===units.length)T.push('Aucun objet sur le board : slam tes composants plus tôt.');
+  return {T,good,units,m}}
+function renderPGA(){const box=$('#pgaList');if(!box)return;if(!PGA.length){box.innerHTML='<p class="hint">Aucune partie analysée. Clique « Analyser mes dernières parties » après une partie.</p>';return}
+  box.innerHTML=PGA.map(g=>{const a=pgaTips(g);const d=new Date(g.t);const pc=g.p<=1?'#ffd24a':g.p<=4?'#6fd39a':'#e86a6a';
+    return `<article class="pga"><div class="pgh"><span class="pgp" style="--pc:${pc}">${g.p}<small>e</small></span><div><b>${a.m?esc(a.m.c.name):'Flex'}</b><span class="tag">${d.toLocaleDateString('fr-FR')} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} · niv. ${g.lvl||'?'}${g.mode&&g.mode!=='standard'?' · '+esc(g.mode):''}</span></div></div>
+    <div class="tiles">${a.units.map(u=>`<span data-u="${esc(u.n)}" class="utl k${COST[u.n]||0}"><i class="st s${u.s}">${starTxt(u.s)}</i><img src="${pic(u.n)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(u.n)}</b>${u.it.length?`<span class="pgi">${u.it.map(x=>ii(x,'rci')||'').join('')}</span>`:''}</span>`).join('')}</div>
+    ${g.aug&&g.aug.length?`<div class="tag" style="margin-top:6px">Augments : ${g.aug.map(x=>esc(tr(x))).join(' · ')}</div>`:''}
+    ${a.good.length?`<ul class="pgg">${a.good.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+    ${a.T.length?`<ul class="pgt">${a.T.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="hint">Rien à redire sur cette partie.</p>'}</article>`}).join('')}
+$('#pgaGo').addEventListener('click',async()=>{const st=$('#pgaState');
+  if(!IS_EXE()){st.textContent='L\'analyse marche dans l\'appli PC (TFTCoach.exe) avec ta clé API Riot (Paramètres).';return}
+  if(!RIOT.key||!/#/.test(RIOT.id||'')){st.textContent='Renseigne ta clé API et ton Riot ID dans Paramètres.';show('set');return}
+  const b=$('#pgaGo');b.disabled=true;st.textContent='Analyse en cours…';
+  try{const r=await window.pywebview.api.riot_import(RIOT.key,RIOT.id,RIOT.reg,+$('#pgaN').value);
+    if(!r||!r.ok){st.textContent=(r&&r.error)||'Analyse impossible.';return}
+    const ids=new Set(PGA.map(g=>g.id));for(const g of r.games)if(!ids.has(g.id))PGA.push(g);PGA.sort((a,b)=>b.t-a.t);PGA=PGA.slice(0,20);
+    try{localStorage.setItem('tftPGA',JSON.stringify(PGA))}catch(e){}
+    st.textContent=`${r.games.length} partie${r.games.length>1?'s':''} analysée${r.games.length>1?'s':''}.`;renderPGA()}
+  catch(e){st.textContent='Analyse impossible : '+(e&&e.message||e)}finally{b.disabled=false}});
+try{renderPGA()}catch(e){}
+window.__tfq={get MB(){return MB},get QRES(){return QRES}};
+
 $('#toRiot').addEventListener('click',e=>{e.preventDefault();show('set');$('#rId').focus()});
 
 }
@@ -1714,6 +1878,53 @@ body.ovl main{padding:0}
 #ovl .note{font-size:12px;margin:0}
 
 /* ajouts v2 */
+.qbar{margin-bottom:12px;padding:12px}
+.qtabs{flex-wrap:wrap}.qtabs .qclr{margin-left:auto}
+.qcost{margin-top:8px}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px;margin-top:8px;max-height:230px;overflow:auto;padding-right:2px}
+.qu{position:relative;display:grid;justify-items:center;gap:1px;padding:3px 2px;border-radius:6px;border:1px solid var(--line);background:#07061a;cursor:pointer;user-select:none;-webkit-touch-callout:none}
+.qu img{width:42px;height:42px;border-radius:5px;object-fit:cover;border:2px solid var(--kc,#666)}
+.qu.k1{--kc:#8a8f9e}.qu.k2{--kc:#2fae5f}.qu.k3{--kc:#3c84d6}.qu.k4{--kc:#b14fd8}.qu.k5{--kc:#f0b429}
+.qu b{font-size:10px;font-weight:600;max-width:52px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qu.on{background:#1b2350;border-color:#7f9cff}
+.qu .st{position:absolute;top:1px;left:50%;transform:translateX(-50%);font-style:normal;font-size:10px;color:#ffd24a;text-shadow:0 0 3px #000}
+.qh{margin:6px 0 0;font-size:12px}
+.qcmp{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:5px;margin-top:8px}
+.qcmp button{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:#07061a;font:600 12px Rajdhani,sans-serif;text-align:start;cursor:pointer}
+.qcmp img{width:26px;height:26px}
+.qres{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.qres button{position:relative;width:40px;height:40px;border-radius:6px;border:1px solid var(--line);background:#07061a;padding:2px;cursor:pointer}
+.qres button.on{border-color:#ffd24a;box-shadow:0 0 0 2px #ffd24a55}
+.qres img{width:34px;height:34px}
+.qres i{position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;background:#e86a6a;color:#fff;font:700 11px/16px sans-serif;font-style:normal;text-align:center}
+.qadv{margin-top:12px;padding:12px}.qadv:empty{display:none}.qadv h2{margin:0 0 4px;font-size:18px}
+.qcp{display:flex;gap:8px;align-items:flex-start;margin-top:6px}.qcp .cav{width:40px;height:40px;border-radius:6px}
+.qct{display:grid;gap:2px;min-width:0}
+.qmr{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.qm{display:grid;justify-items:center;width:52px;padding:2px;border-radius:6px;border:1px dashed var(--line);background:transparent;cursor:pointer}
+.qm img{width:32px;height:32px;border-radius:5px;object-fit:cover}.qm b{font-size:9.5px;font-weight:600;max-width:50px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qm.buy{border-style:solid;border-color:#6fd39a}
+.qtn{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.pgaw{margin-top:18px}.pgal{display:grid;gap:10px;margin-top:12px}
+.pga{border:1px solid var(--line);border-radius:8px;padding:10px;background:#0b0a22}
+.pgh{display:flex;gap:10px;align-items:center;margin-bottom:6px}.pgh>div{display:grid}
+.pgp{font:700 26px Rajdhani,sans-serif;color:var(--pc);min-width:40px;text-align:center}.pgp small{font-size:13px}
+.pgi{display:flex;gap:1px;justify-content:center}.pgi img{width:14px;height:14px}
+.pgg,.pgt{margin:6px 0 0;padding-left:18px;font-size:13px;display:grid;gap:3px}
+.pgg{color:#6fd39a}.pgt{color:#f0c674}
+
+.tL{background:#7f77dd!important;color:#fff!important}
+.card.lab{--tc:#7f77dd;--tg:rgba(127,119,221,.07)}
+.labi{margin:8px 0 0;font-size:14px;color:#cfd3e0}
+.lseg{margin-top:10px;flex-wrap:wrap}.lseg button{display:grid;line-height:1.2;padding:4px 10px;min-height:42px}.lseg small{font-size:10px;opacity:.7}
+.labbd{--hx:clamp(30px,6.4vw,52px);margin-top:10px}
+.trn{font-style:normal;font-weight:400;margin-left:2px}
+.labn{margin:4px 0 0;padding-left:18px;font-size:13px;display:grid;gap:4px;color:#cfd3e0}
+.labr{margin:6px 0 0;font-size:13px;color:#f3c34f}
+.tnd.lb{background:#2e2a55;color:#b9b2ff}
+.labintro{margin-bottom:16px}
+.labcp{margin-top:10px}
+
 .unl{display:grid;gap:6px;margin-top:12px}
 .unr{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;align-items:start;padding:8px;border-radius:8px;background:#161925;border:1px solid var(--line)}
 .unr img{width:38px;height:38px;border-radius:8px;object-fit:cover}

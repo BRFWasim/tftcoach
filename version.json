@@ -1,10 +1,10 @@
 {
- "version": "2026.12.07.99",
- "notes": "Déblocages : l'appli signale les champions à débloquer (ex. Lulu) et quelles unités ajouter pour y arriver.",
+ "version": "2026.12.08.2",
+ "notes": "Board rapide dans « Mon board » (1 clic par perso, composants, conseils à l'instant T) + analyse après partie dans « Mes parties ».",
  "files": {
-  "app/index.html": "fafdbffebf891fd2573f44c5cea80f62b765eeaf661252369996706a0805d484",
+  "app/index.html": "62ec19040d56c55a5b9c643dd06c7fecc6172a47343b4ff95b7f81888a91fea8",
   "app/tftdata.json": "3bb0ffb5bec0bfda4cd38561211ed16abb50ff8eeef21cb0ca44e5dc8a91c6e8",
-  "tftlive.py": "0167a173a653a545e4a4306f88eb2023ee8998d6e34e22d76cfa299d87415644",
+  "tftlive.py": "09cf022f1d838dd7dbcf52b779f57bc470a0a5dcc49f4c6ceb479566e4075c13",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
  }
 }

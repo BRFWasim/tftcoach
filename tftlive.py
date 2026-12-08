@@ -481,8 +481,9 @@ def riot_import(key, riot_id, platform="EUW1", count=20):
             L = _lookups()
             un = {u["apiName"]: ("Akali TD" if "TrueDamage" in u["apiName"] else u["name"]) for u in L.get("units", [])}
             an = {a["apiName"]: a["name"] for a in L.get("augments", [])}
+            inm = {i["apiName"]: i["name"] for i in L.get("items", [])}
         except Exception:
-            un, an = {}, {}
+            un, an, inm = {}, {}, {}
         games = []
         for mid in ids:
             m = _riot("https://%s.api.riotgames.com/tft/match/v1/matches/%s" % (reg, mid), key)
@@ -494,10 +495,13 @@ def riot_import(key, riot_id, platform="EUW1", count=20):
             units = []
             for u in me.get("units", []):
                 n = un.get(u.get("character_id")) or guess_name(u.get("character_id", ""))
-                units.append([NAME_FIX.get(n, n), u.get("tier", 1)])
+                its = [inm.get(x) or guess_name(x) for x in (u.get("itemNames") or [])]
+                units.append([NAME_FIX.get(n, n), u.get("tier", 1), its])
             games.append({"id": mid, "t": int(info.get("game_datetime") or 0), "p": int(me.get("placement") or 8),
                           "mode": mode, "queue": info.get("queue_id"), "lvl": me.get("level"),
-                          "units": units, "aug": [an.get(a, guess_name(a)) for a in me.get("augments", [])]})
+                          "units": units, "aug": [an.get(a, guess_name(a)) for a in me.get("augments", [])],
+                          "gold": me.get("gold_left"), "round": me.get("last_round"),
+                          "traits": [[t.get("name"), t.get("num_units"), t.get("tier_current")] for t in me.get("traits", [])]})
             time.sleep(0.06)
         return {"ok": True, "games": games, "name": acc.get("gameName", name)}
     except Exception as e:
