@@ -1,8 +1,8 @@
 {
- "version": "2026.12.08.8",
- "notes": "Menu sur le côté, écran de chargement, mise à jour automatique au lancement, guide pour débloquer Zac, Lulu, Kayle, Alune.",
+ "version": "2026.12.08.10",
+ "notes": "Onglet Éco retiré.",
  "files": {
-  "app/index.html": "7f620183f1cf276306e12490ae303c597d10d86248244a06f5d720b882b68417",
+  "app/index.html": "73af4ac6c9d9e8ba12ddc947b20e091a9e03bf2819cc797a0df5cecbd9021a9f",
   "app/tftdata.json": "3bb0ffb5bec0bfda4cd38561211ed16abb50ff8eeef21cb0ca44e5dc8a91c6e8",
   "tftlive.py": "eb92e13cf8a5791bd1b471c019dc81dfa69c483257056ac2939a9669a25349be",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
