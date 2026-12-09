@@ -1927,19 +1927,21 @@ const _renderOvlDuo=renderOvl;renderOvl=function(){_renderOvlDuo();if(!OVMODE)re
   t.insertAdjacentHTML('afterend',`<div class="seg ovduo" id="ovDuo"><span>Duo</span>${o.duo.map((x,i)=>`<button data-ovduo="${esc(x)}" aria-pressed="${x===o.c}" title="${esc(x)}">${i?'Partenaire':'Moi'} · ${esc(x)}</button>`).join('')}<button data-ovduox="1" title="Quitter le mode duo" aria-label="Quitter le mode duo">×</button></div>`)};
 OVL.addEventListener('click',e=>{const b=e.target.closest('[data-ovduo]');const o=ovState();if(b){setOv({...o,c:b.dataset.ovduo,bl:0,lv:0,miss:[]});return}if(e.target.closest('[data-ovduox]'))setOv({...o,duo:null})});
 
-// ================= placement : Bourreaux et tanks devant, board inversé corrigé =================
-const MELEE_T=new Set(['Bourreau']);
-function isMelee(u){const h=UIX[nk(u)];return !!(h&&(h[1].t||[]).some(t=>MELEE_T.has(t)))}
-function fixPos(c,pos,units){const row=i=>Math.floor(i/7),R=u=>QROLE[nk(u)]||'flex',out={...pos};
-  const front=units.filter(u=>R(u)==='tank'||isMelee(u)),back=units.filter(u=>R(u)==='carry'&&!isMelee(u));
-  const avg=l=>l.length?l.reduce((s,u)=>s+row(out[u]),0)/l.length:null,af=avg(front),ab=avg(back);
-  const used=()=>new Set(units.map(u=>out[u]));
-  for(const u of units){if(!isMelee(u)||u===c.carry&&!isMelee(c.carry)||row(out[u])<=1)continue;
-    const col=out[u]%7,U=used(),cand=[1,0].flatMap(r=>[0,1,-1,2,-2,3,-3,4,-4,5,-5,6,-6].map(d=>col+d).filter(x=>x>=0&&x<7).map(x=>r*7+x));
-    const free=cand.find(i=>!U.has(i));
-    if(free!=null){out[u]=free;continue}
-    const sw=units.find(v=>row(out[v])<=1&&!isMelee(v)&&R(v)!=='tank');if(sw){const t=out[u];out[u]=out[sw];out[sw]=t}}
+// ================= placement : rang habituel de chaque perso (toutes les compos MetaTFT) =================
+let _CANON=null,_CANTD=null;
+function canonRows(){if(_CANON&&_CANTD===TD)return _CANON;const C={};const D=TD&&TD.D;if(D)for(const x of Object.values(D)){const p=x&&x.p;if(!p)continue;for(const k in p){const r=3-Math.floor((p[k]-1)/7);if(r<0||r>3)continue;(C[nk(k)]=C[nk(k)]||[0,0,0,0])[r]++}}
+  _CANON=C;_CANTD=TD;return C}
+function zoneOf(u){const c=canonRows()[nk(u)];if(!c)return null;const n=c[0]+c[1]+c[2]+c[3];if(n<5)return null;
+  if((c[0]+c[1])/n>=0.6)return {z:'f',row:c[0]>=c[1]?0:1};if((c[2]+c[3])/n>=0.6)return {z:'b',row:c[3]>=c[2]?3:2};return null}
+function fixPos(c,pos,units){const row=i=>Math.floor(i/7),out={...pos},inZ=(z,r)=>z.z==='f'?r<=1:r>=2;
+  for(const u of units){const z=zoneOf(u);if(!z||out[u]==null||inZ(z,row(out[u])))continue;
+    const col=out[u]%7,U=new Set(units.map(v=>out[v])),rows=z.z==='f'?(z.row===0?[0,1]:[1,0]):(z.row===3?[3,2]:[2,3]);
+    const cand=rows.flatMap(r=>[0,1,-1,2,-2,3,-3,4,-4,5,-5,6,-6].map(d=>col+d).filter(x=>x>=0&&x<7).map(x=>r*7+x));
+    const free=cand.find(i=>!U.has(i));if(free!=null){out[u]=free;continue}
+    const sw=units.find(v=>v!==u&&inZ(z,row(out[v]))&&(()=>{const zv=zoneOf(v);return !zv||!inZ(zv,row(out[v]))})());
+    if(sw){const t=out[u];out[u]=out[sw];out[sw]=t}}
   return out}
+const _laboPosFix=laboPos;laboPos=function(c,units){return fixPos(c,_laboPosFix(c,units),units)};
 const _defPosFix=defPos;defPos=function(c){return fixPos(c,_defPosFix(c),c.units)};
 const _levelPosFix=levelPos;levelPos=function(c,d,units){return fixPos(c,_levelPosFix(c,d,units),units)};
 

@@ -1,8 +1,8 @@
 {
- "version": "2026.12.09.3",
- "notes": "Les Bourreaux (Viego, Yasuo, Yone, Kayn, Camille, Briar, Katarina, Smeech) sont placés devant.",
+ "version": "2026.12.09.4",
+ "notes": "Placement de chaque perso calé sur sa position habituelle dans toutes les compos MetaTFT (compos méta et maison).",
  "files": {
-  "app/index.html": "c06ef31cf5e62ce1e4bd98b6835e0ca708779a16230c11d0d6d5772aba575b7c",
+  "app/index.html": "fbf14cdd776c1d4415f3275b2dc8313eb4702b86081cfb3cbbf7583ef535db24",
   "app/tftdata.json": "3bb0ffb5bec0bfda4cd38561211ed16abb50ff8eeef21cb0ca44e5dc8a91c6e8",
   "tftlive.py": "eb92e13cf8a5791bd1b471c019dc81dfa69c483257056ac2939a9669a25349be",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
