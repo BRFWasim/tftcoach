@@ -1,8 +1,8 @@
 {
- "version": "2026.12.08.11",
- "notes": "« Comment la jouer » : guide simple pour chaque compo (méta et maison).",
+ "version": "2026.12.09.3",
+ "notes": "Les Bourreaux (Viego, Yasuo, Yone, Kayn, Camille, Briar, Katarina, Smeech) sont placés devant.",
  "files": {
-  "app/index.html": "52a7127182ff66405e9a790b08eec941d84525fb38e0fcc7ead24b6aa6e3cf5e",
+  "app/index.html": "c06ef31cf5e62ce1e4bd98b6835e0ca708779a16230c11d0d6d5772aba575b7c",
   "app/tftdata.json": "3bb0ffb5bec0bfda4cd38561211ed16abb50ff8eeef21cb0ca44e5dc8a91c6e8",
   "tftlive.py": "eb92e13cf8a5791bd1b471c019dc81dfa69c483257056ac2939a9669a25349be",
   "LISEZMOI.txt": "96378ad9366f271e5f2fba5ca25adae33ec6bdd1b18fced8c3b5f6c9c4597a1b"
